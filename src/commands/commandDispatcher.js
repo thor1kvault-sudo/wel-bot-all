@@ -23,9 +23,6 @@ const {
   buildWelcomeMessage, buildGoodbyeMessage, runWelcomeDiagnostic,
 } = require('../welcome/welcomeService');
 const {
-  runAutoModDiagnostic,
-} = require('../automod/autoModEngine');
-const {
   getQuarantinedCount, releaseAllQuarantine, releaseMember,
 } = require('../security/antiRaid');
 const {
@@ -593,111 +590,6 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // Subcommand Group: /security antinuke [status|configure|test]
-    // ─────────────────────────────────────────────────────────────
-    if (group === 'antinuke') {
-      if (sub === 'status') {
-        const s = config.security || {};
-        const t = s.thresholds || {};
-        const embed = new EmbedBuilder()
-          .setColor(s.antiNuke !== false ? THEME_COLORS.SUCCESS : THEME_COLORS.DANGER)
-          .setTitle(`🛡️ Anti-Nuke Status — ${guild.name}`)
-          .setDescription(
-            `**Status:** ${s.antiNuke !== false ? '🟢 **ACTIVE**' : '🔴 **DISABLED**'}\n` +
-            `**Default Containment:** \`${s.action || 'strip_and_ban'}\`\n` +
-            `**Emergency Lockdown:** ${s.lockdown ? '🚨 **ENGAGED**' : '🟢 Normal'}\n` +
-            `**Trusted Whitelist:** ${s.trustedUsers?.length || 0} user(s) | ${s.trustedRoles?.length || 0} role(s)`
-          )
-          .addFields({
-            name: '⚙️ Configured Event Burst Limits',
-            value:
-              `• Channel Delete: **${t.channelDelete?.limit || 2}** in ${(t.channelDelete?.windowMs || 15000)/1000}s\n` +
-              `• Channel Create: **${t.channelCreate?.limit || 4}** in ${(t.channelCreate?.windowMs || 15000)/1000}s\n` +
-              `• Role Delete: **${t.roleDelete?.limit || 2}** in ${(t.roleDelete?.windowMs || 15000)/1000}s\n` +
-              `• Role Create: **${t.roleCreate?.limit || 4}** in ${(t.roleCreate?.windowMs || 15000)/1000}s\n` +
-              `• Member Ban: **${t.memberBan?.limit || 3}** in ${(t.memberBan?.windowMs || 15000)/1000}s\n` +
-              `• Member Kick: **${t.memberKick?.limit || 3}** in ${(t.memberKick?.windowMs || 15000)/1000}s`,
-            inline: false,
-          })
-          .setFooter({ text: 'Configure with /security antinuke configure' })
-          .setTimestamp();
-        return safeReply(interaction, { embeds: [embed] });
-      }
-
-      if (sub === 'configure') {
-        const { isImmuneUser } = require('../security/securityEngine');
-        if (!isImmuneUser(guild, user.id) && !member?.permissions?.has(PermissionsBitField.Flags.Administrator)) {
-          return safeReply(interaction, '❌ Only administrators can configure Anti-Nuke settings.', true);
-        }
-
-        if (!config.security) config.security = {};
-        if (!config.security.thresholds) config.security.thresholds = {};
-
-        const toggle = interaction.options.getString('toggle');
-        const action = interaction.options.getString('action');
-        const chDel = interaction.options.getInteger('channel_delete_limit');
-        const chCre = interaction.options.getInteger('channel_create_limit');
-        const roDel = interaction.options.getInteger('role_delete_limit');
-        const roCre = interaction.options.getInteger('role_create_limit');
-        const bLim = interaction.options.getInteger('ban_limit');
-        const kLim = interaction.options.getInteger('kick_limit');
-        const winSec = interaction.options.getInteger('window_seconds');
-
-        const windowMs = (winSec || 15) * 1000;
-        if (toggle) config.security.antiNuke = (toggle === 'enable');
-        if (action) config.security.action = action;
-        if (chDel) config.security.thresholds.channelDelete = { limit: chDel, windowMs };
-        if (chCre) config.security.thresholds.channelCreate = { limit: chCre, windowMs };
-        if (roDel) config.security.thresholds.roleDelete = { limit: roDel, windowMs };
-        if (roCre) config.security.thresholds.roleCreate = { limit: roCre, windowMs };
-        if (bLim) config.security.thresholds.memberBan = { limit: bLim, windowMs };
-        if (kLim) config.security.thresholds.memberKick = { limit: kLim, windowMs };
-
-        saveGuildConfig(guild.id, config);
-
-        const embed = new EmbedBuilder()
-          .setColor(THEME_COLORS.SUCCESS)
-          .setTitle('✅ Anti-Nuke Configuration Updated')
-          .setDescription(
-            `**Status:** ${config.security.antiNuke !== false ? '🟢 **Enabled**' : '🔴 **Disabled**'}\n` +
-            `**Containment Action:** \`${config.security.action || 'strip_and_ban'}\`\n` +
-            `**Window Duration:** **${(windowMs / 1000)}s**\n\n` +
-            `Use \`/security antinuke status\` to review all updated thresholds.`
-          )
-          .setTimestamp();
-        return safeReply(interaction, { embeds: [embed] }, true);
-      }
-
-      if (sub === 'test') {
-        const { processSecurityPipelineEvent } = require('../security/securityPipeline');
-        const t0 = process.hrtime.bigint();
-        const testRes = await processSecurityPipelineEvent({
-          guild,
-          auditLogType: 12, // ChannelDelete
-          actionKey: 'channelDelete',
-          actionLabel: 'Channel Delete [Simulation Test]',
-          targetId: 'simulation_test_channel',
-          actor: null,
-        });
-        const elapsedMs = ((Number(process.hrtime.bigint() - t0)) / 1e6).toFixed(3);
-
-        const embed = new EmbedBuilder()
-          .setColor(THEME_COLORS.SILVER)
-          .setTitle('🧪 Anti-Nuke Pipeline Simulation Test')
-          .setDescription(
-            `**Simulation Result:**\n` +
-            `• Threat Evaluation: **Processed**\n` +
-            `• Pipeline Internal Latency: **${elapsedMs}ms**\n` +
-            `• Actor Attribution: **${testRes.attribution || 'unverified (safely intercepted)'}**\n` +
-            `• Containment State: **${testRes.contained ? 'Simulated Trigger' : 'Below Threshold (Safe)'}**`
-          )
-          .setFooter({ text: 'THOR APEX Monotonic Pipeline Benchmark' })
-          .setTimestamp();
-        return safeReply(interaction, { embeds: [embed] });
-      }
-    }
-
-    // ─────────────────────────────────────────────────────────────
     // Subcommand Group: /security antomod & /security antimod [status|configure|test]
     // ─────────────────────────────────────────────────────────────
     if (group === 'antomod' || group === 'antimod') {
@@ -1048,81 +940,6 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
   }
 
-  if (commandName === 'antinuke') {
-    const sub = interaction.options.getSubcommand();
-    if (sub === 'lockdown') {
-      return executeLockdownOperation(interaction, guild, user, member);
-    }
-    if (sub === 'unlock') {
-      return executeUnlockOperation(interaction, guild, user, member);
-    }
-    if (sub === 'enable') {
-      config.security.antiNuke = true; saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '🛡️ **Anti-Nuke Protection ENABLED!** All channels, roles, and administrative activity are guarded.');
-    }
-    if (sub === 'disable') {
-      config.security.antiNuke = false; saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '⚠️ **Anti-Nuke Protection DISABLED.**');
-    }
-    if (sub === 'status') {
-      const s = config.security || {};
-      const t = s.thresholds || {};
-      const embed = new EmbedBuilder()
-        .setColor(THEME_COLORS.SILVER)
-        .setTitle('🛡️ Anti-Nuke Configuration')
-        .setDescription(`**Status:** ${s.antiNuke ? '🟢 Enabled' : '🔴 Disabled'}\n**Action:** \`${s.action}\`\n\n**Thresholds (Limits within window):**\n` +
-          `• Channel Delete: ${t.channelDelete?.limit || 2} in ${(t.channelDelete?.windowMs || 15000)/1000}s\n` +
-          `• Channel Create: ${t.channelCreate?.limit || 4} in ${(t.channelCreate?.windowMs || 15000)/1000}s\n` +
-          `• Role Delete: ${t.roleDelete?.limit || 2} in ${(t.roleDelete?.windowMs || 15000)/1000}s\n` +
-          `• Role Create: ${t.roleCreate?.limit || 4} in ${(t.roleCreate?.windowMs || 15000)/1000}s\n` +
-          `• Member Ban: ${t.memberBan?.limit || 3} in ${(t.memberBan?.windowMs || 15000)/1000}s\n` +
-          `• Member Kick: ${t.memberKick?.limit || 3} in ${(t.memberKick?.windowMs || 15000)/1000}s\n` +
-          `• Bot Add: ${t.botAdd?.limit || 1} in ${(t.botAdd?.windowMs || 15000)/1000}s`
-        )
-        .setTimestamp();
-      return safeReply(interaction, { embeds: [embed] });
-    }
-    if (sub === 'config') {
-      const action = interaction.options.getString('action', true);
-      config.security.action = action; saveGuildConfig(guild.id, config);
-      return safeReply(interaction, `🛡️ Anti-Nuke containment action set to **${action.toUpperCase()}**.`);
-    }
-    if (sub === 'threshold') {
-      const act = interaction.options.getString('action', true);
-      const limit = interaction.options.getInteger('limit', true);
-      const winSec = interaction.options.getInteger('window_seconds') || 15;
-      if (!config.security.thresholds) config.security.thresholds = {};
-      config.security.thresholds[act] = { limit, windowMs: winSec * 1000 };
-      saveGuildConfig(guild.id, config);
-      return safeReply(interaction, `✅ Threshold for **${act}** set to **${limit} actions** in **${winSec}s**.`);
-    }
-    if (sub === 'trust') {
-      const action = interaction.options.getString('action', true);
-      const targetUser = interaction.options.getUser('user');
-      const targetRole = interaction.options.getRole('role');
-      if (!config.security.trustedUsers) config.security.trustedUsers = [];
-      if (!config.security.trustedRoles) config.security.trustedRoles = [];
-
-      if (action === 'add') {
-        if (targetUser && !config.security.trustedUsers.includes(targetUser.id)) config.security.trustedUsers.push(targetUser.id);
-        if (targetRole && !config.security.trustedRoles.includes(targetRole.id)) config.security.trustedRoles.push(targetRole.id);
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, `✅ Trusted entry added.`);
-      }
-      if (action === 'remove') {
-        if (targetUser) config.security.trustedUsers = config.security.trustedUsers.filter(id => id !== targetUser.id);
-        if (targetRole) config.security.trustedRoles = config.security.trustedRoles.filter(id => id !== targetRole.id);
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, `❌ Trusted entry removed.`);
-      }
-      if (action === 'list') {
-        const uList = config.security.trustedUsers.map(id => `<@${id}>`).join(', ') || 'None';
-        const rList = config.security.trustedRoles.map(id => `<@&${id}>`).join(', ') || 'None';
-        return safeReply(interaction, `🛡️ **Trusted Users:** ${uList}\n🛡️ **Trusted Roles:** ${rList}`);
-      }
-    }
-  }
-
   // Legacy /lockdown toggle — delegates to the same safe engine used by /security lockdown|unlock
   if (commandName === 'lockdown') {
     const toggle = interaction.options.getString('toggle', true);
@@ -1167,380 +984,186 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
   }
 
-  // Legacy Whitelist shortcut
-  if (commandName === 'whitelist') {
-    const action = interaction.options.getString('action', true);
-    const targetUser = interaction.options.getUser('user');
-    const targetRole = interaction.options.getRole('role');
-    if (!config.security.trustedUsers) config.security.trustedUsers = [];
-    if (!config.security.trustedRoles) config.security.trustedRoles = [];
+  // ─────────────────────────────────────────────────────────────
+  // 2a. ANTINUKE COMMANDS (BLACK CHROME 22-MODULE SUITE)
+  // ─────────────────────────────────────────────────────────────
+  if (commandName === 'antinuke') {
+    const { isSecurityAdmin } = require('../security/shared/securityPermissions');
+    if (!isSecurityAdmin(guild, member, user.id)) {
+      return safeReply(interaction, '❌ **Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AntiNuke.', true);
+    }
 
-    if (action === 'add') {
-      if (targetUser && !config.security.trustedUsers.includes(targetUser.id)) config.security.trustedUsers.push(targetUser.id);
-      if (targetRole && !config.security.trustedRoles.includes(targetRole.id)) config.security.trustedRoles.push(targetRole.id);
-      saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '✅ Entry added to Anti-Nuke Whitelist.');
-    }
-    if (action === 'remove') {
-      if (targetUser) config.security.trustedUsers = config.security.trustedUsers.filter(id => id !== targetUser.id);
-      if (targetRole) config.security.trustedRoles = config.security.trustedRoles.filter(id => id !== targetRole.id);
-      saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '❌ Entry removed from Anti-Nuke Whitelist.');
-    }
-    if (action === 'clear') {
-      config.security.trustedUsers = [];
-      config.security.trustedRoles = [];
-      saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '🗑️ Cleared all Anti-Nuke Whitelist entries.');
-    }
-    if (action === 'list' || action === 'manage') {
-      const uList = config.security.trustedUsers.map(id => `<@${id}>`).join(', ') || 'None';
-      const rList = config.security.trustedRoles.map(id => `<@&${id}>`).join(', ') || 'None';
-      return safeReply(interaction, `🛡️ **Whitelisted Users:** ${uList}\n🛡️ **Whitelisted Roles:** ${rList}`);
+    const {
+      buildAntiNukeEnablePanel,
+      buildAntiNukeDisablePanel,
+      buildAntiNukeStatusPanel,
+      buildAntiNukeWhitelistPanel,
+    } = require('../security/antiNuke/antiNukePanels');
+    const {
+      addAntiNukeWhitelist,
+      removeAntiNukeWhitelist,
+    } = require('../security/antiNuke/antiNukeWhitelist');
+    const { dispatchSecurityLog } = require('../security/shared/securityLogger');
+
+    const sub = interaction.options.getSubcommand(false) || 'status';
+    if (sub === 'enable') return safeReply(interaction, buildAntiNukeEnablePanel(guild), true);
+    if (sub === 'disable') return safeReply(interaction, buildAntiNukeDisablePanel(guild), true);
+    if (sub === 'status') return safeReply(interaction, buildAntiNukeStatusPanel(guild), true);
+
+    if (sub === 'whitelist') {
+      const action = interaction.options.getString('action') || 'list';
+      const target = interaction.options.getUser('target');
+
+      if (action === 'add_user' || action === 'add_bot') {
+        if (!target) return safeReply(interaction, '❌ Please specify a `target` user or bot.', true);
+        const type = action === 'add_bot' || target.bot ? 'bot' : 'user';
+        const res = addAntiNukeWhitelist(guild.id, target.id, type);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        dispatchSecurityLog(guild, 'antiNuke', {
+          title: 'ANTINUKE WHITELIST UPDATED',
+          severity: 'info',
+          description: `**Administrator:** <@${user.id}>\n**Added ${type}:** <@${target.id}> (\`${target.id}\`)`,
+        });
+        return safeReply(interaction, { content: `✅ Added **${type}** <@${target.id}> to the AntiNuke whitelist.`, ...buildAntiNukeWhitelistPanel(guild, 1) }, true);
+      }
+
+      if (action === 'remove_user' || action === 'remove_bot') {
+        if (!target) return safeReply(interaction, '❌ Please specify a `target` user or bot.', true);
+        const type = action === 'remove_bot' || target.bot ? 'bot' : 'user';
+        const res = removeAntiNukeWhitelist(guild.id, target.id, type);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        dispatchSecurityLog(guild, 'antiNuke', {
+          title: 'ANTINUKE WHITELIST UPDATED',
+          severity: 'warning',
+          description: `**Administrator:** <@${user.id}>\n**Removed ${type}:** <@${target.id}> (\`${target.id}\`)`,
+        });
+        return safeReply(interaction, { content: `🗑️ Removed **${type}** <@${target.id}> from the AntiNuke whitelist.`, ...buildAntiNukeWhitelistPanel(guild, 1) }, true);
+      }
+
+      return safeReply(interaction, buildAntiNukeWhitelistPanel(guild, 1), true);
     }
   }
 
   // ─────────────────────────────────────────────────────────────
-  // 3. AUTOMOD COMMANDS (FIXED ROOT CAUSE: CONFIG & TEST RESTORED)
+  // 2b. AUTOMOD COMMANDS (BLACK CHROME 19-MODULE SUITE)
   // ─────────────────────────────────────────────────────────────
   if (commandName === 'automod') {
-    const sub = interaction.options.getSubcommand();
-    const am = config.automod || {};
-    const ALL_AUTOMOD_RULES = [
-      'antiSpam', 'antiDuplicate', 'antiMentionSpam', 'antiEveryone',
-      'antiInvites', 'antiLinks', 'antiNsfwLinks', 'wordFilter',
-      'antiCaps', 'antiEmojiSpam', 'altDetection', 'antiRaid',
-    ];
+    const { isSecurityAdmin } = require('../security/shared/securityPermissions');
+    if (!isSecurityAdmin(guild, member, user.id)) {
+      return safeReply(interaction, '❌ **Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AutoMod.', true);
+    }
 
-    const RULE_NAMES = {
-      antiSpam: 'Anti-Spam (Message Flood)',
-      antiDuplicate: 'Duplicate Messages',
-      antiMentionSpam: 'Mention Spam',
-      antiEveryone: 'Unauthorized @everyone / @here',
-      antiInvites: 'Discord Invite Links',
-      antiLinks: 'External / Suspicious Links',
-      antiNsfwLinks: 'NSFW / Adult Links',
-      wordFilter: 'Word Blacklist',
-      antiCaps: 'Caps Lock Filter',
-      antiEmojiSpam: 'Emoji Spam',
-      altDetection: 'Alt Account Detection',
-      antiRaid: 'Anti-Raid Join Flood',
-      all: 'ALL AutoMod Rules',
-    };
+    const {
+      buildAutoModEnablePanel,
+      buildAutoModDisablePanel,
+      buildAutoModStatusPanel,
+      buildAutoModPunishmentPanel,
+      buildAutoModWhitelistPanel,
+      buildAutoModConfirmation,
+    } = require('../security/autoMod/autoModPanels');
+    const { setAutoModPunishment } = require('../security/autoMod/autoModConfig');
+    const { addAutoModWhitelist, removeAutoModWhitelist } = require('../security/autoMod/autoModWhitelist');
+    const {
+      addIgnoredChannel,
+      removeIgnoredChannel,
+      addIgnoredRole,
+      removeIgnoredRole,
+      listAutoModIgnores,
+    } = require('../security/autoMod/autoModIgnore');
+    const { logAutoModConfigChange } = require('../security/autoMod/autoModAudit');
 
-    if (sub === 'enable') {
-      const rule = interaction.options.getString('rule');
-      if (!rule || rule === 'all') {
-        config.automod.enabled = true;
-        for (const r of ALL_AUTOMOD_RULES) {
-          if (!config.automod[r]) config.automod[r] = {};
-          config.automod[r].enabled = true;
-        }
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, '🟢 **AutoMod Engine & ALL 12 Detection Rules ENABLED!** Every filter (Spam, Links, Invites, Blacklist, Alts, Mentions, Caps, Emojis, Raid, etc.) is now active.');
-      } else {
-        config.automod.enabled = true;
-        if (!config.automod[rule]) config.automod[rule] = {};
-        config.automod[rule].enabled = true;
-        saveGuildConfig(guild.id, config);
-        const name = RULE_NAMES[rule] || rule;
-        return safeReply(interaction, `🟢 **${name}** filter is now **ENABLED**.`);
+    const group = interaction.options.getSubcommandGroup?.(false) || null;
+    const sub = interaction.options.getSubcommand?.(false) || 'status';
+
+    if (group === 'ignore') {
+      if (sub === 'channel') {
+        const ch = interaction.options.getChannel('target', true);
+        const res = addIgnoredChannel(guild.id, ch.id);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Ignored channel <#${ch.id}>`);
+        const ig = listAutoModIgnores(guild.id);
+        return safeReply(interaction, `✅ <#${ch.id}> is now ignored by AutoMod (AntiNuke remains active).\n**Ignored Channels (${ig.channels.length}):** ${ig.channels.map(id => `<#${id}>`).join(', ')}`, true);
+      }
+      if (sub === 'role') {
+        const role = interaction.options.getRole('target', true);
+        const res = addIgnoredRole(guild.id, role.id);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Ignored role <@&${role.id}>`);
+        const ig = listAutoModIgnores(guild.id);
+        return safeReply(interaction, `✅ <@&${role.id}> is now ignored by AutoMod (AntiNuke remains active).\n**Ignored Roles (${ig.roles.length}):** ${ig.roles.map(id => `<@&${id}>`).join(', ')}`, true);
+      }
+      if (sub === 'reset') {
+        return safeReply(
+          interaction,
+          buildAutoModConfirmation(guild.id, 'CONFIRM: RESET AUTOMOD IGNORES', '⚠️ This will clear **all ignored channels and roles** for AutoMod. Continue?', 'ignore_exec_reset', 'nav_status'),
+          true
+        );
       }
     }
 
-    if (sub === 'disable') {
-      const rule = interaction.options.getString('rule');
-      if (!rule || rule === 'all') {
-        config.automod.enabled = false;
-        for (const r of ALL_AUTOMOD_RULES) {
-          if (!config.automod[r]) config.automod[r] = {};
-          config.automod[r].enabled = false;
-        }
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, '🔴 **AutoMod Engine & ALL Rules DISABLED.** All detection filters have been turned off.');
-      } else {
-        if (!config.automod[rule]) config.automod[rule] = {};
-        config.automod[rule].enabled = false;
-        saveGuildConfig(guild.id, config);
-        const name = RULE_NAMES[rule] || rule;
-        return safeReply(interaction, `🔴 **${name}** filter is now **DISABLED**.`);
+    if (group === 'unignore') {
+      if (sub === 'channel') {
+        const ch = interaction.options.getChannel('target', true);
+        const res = removeIgnoredChannel(guild.id, ch.id);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Unignored channel <#${ch.id}>`);
+        return safeReply(interaction, `🗑️ Removed <#${ch.id}> from the AutoMod ignore list.`, true);
+      }
+      if (sub === 'role') {
+        const role = interaction.options.getRole('target', true);
+        const res = removeIgnoredRole(guild.id, role.id);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Unignored role <@&${role.id}>`);
+        return safeReply(interaction, `🗑️ Removed <@&${role.id}> from the AutoMod ignore list.`, true);
       }
     }
 
-    if (sub === 'enableall') {
-      config.automod.enabled = true;
-      for (const r of ALL_AUTOMOD_RULES) {
-        if (!config.automod[r]) config.automod[r] = {};
-        config.automod[r].enabled = true;
+    if (sub === 'enable') return safeReply(interaction, buildAutoModEnablePanel(guild), true);
+    if (sub === 'disable') return safeReply(interaction, buildAutoModDisablePanel(guild), true);
+    if (sub === 'status') return safeReply(interaction, buildAutoModStatusPanel(guild), true);
+
+    if (sub === 'punishment') {
+      const modKey = interaction.options.getString('module') || 'antiSpam';
+      const action = interaction.options.getString('action');
+      const timeoutSec = interaction.options.getInteger?.('timeout_seconds') ?? null;
+      if (action) {
+        const res = setAutoModPunishment(guild.id, modKey, action, timeoutSec);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Updated punishment for \`${modKey}\` → \`${action}\` (${res.punishment.timeoutSec}s)`);
       }
-      saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '🟢 **ALL AutoMod rules have been ENABLED!** All 12 detection filters are now active.');
-    }
-
-    if (sub === 'disableall') {
-      config.automod.enabled = false;
-      for (const r of ALL_AUTOMOD_RULES) {
-        if (!config.automod[r]) config.automod[r] = {};
-        config.automod[r].enabled = false;
-      }
-      saveGuildConfig(guild.id, config);
-      return safeReply(interaction, '🔴 **ALL AutoMod rules have been DISABLED.**');
-    }
-
-    if (sub === 'status') {
-      const embed = new EmbedBuilder()
-        .setColor(THEME_COLORS.SILVER)
-        .setTitle(`🤖 AutoMod Status — ${guild.name}`)
-        .setDescription(
-          `• **Engine Master:** ${am.enabled ? '🟢 Enabled' : '🔴 Disabled'}\n` +
-          `• **Anti-Spam:** ${am.antiSpam?.enabled ? '🟢' : '🔴'} (${am.antiSpam?.maxMessages || 5} msgs / ${(am.antiSpam?.windowMs || 5000)/1000}s) ➔ \`${am.antiSpam?.action || 'timeout'}\`\n` +
-          `• **Duplicate Messages:** ${am.antiDuplicate?.enabled ? '🟢' : '🔴'} (${am.antiDuplicate?.maxDuplicates || 3}x) ➔ \`${am.antiDuplicate?.action || 'delete'}\`\n` +
-          `• **Mention Spam:** ${am.antiMentionSpam?.enabled ? '🟢' : '🔴'} (${am.antiMentionSpam?.maxMentions || 5} max) ➔ \`${am.antiMentionSpam?.action || 'timeout'}\`\n` +
-          `• **Unauthorized Pings:** ${am.antiEveryone?.enabled ? '🟢' : '🔴'} ➔ \`${am.antiEveryone?.action || 'delete'}\`\n` +
-          `• **Discord Invites:** ${am.antiInvites?.enabled ? '🟢' : '🔴'} ➔ \`${am.antiInvites?.action || 'delete'}\`\n` +
-          `• **External Links:** ${am.antiLinks?.enabled ? '🟢' : '🔴'} ➔ \`${am.antiLinks?.action || 'delete'}\`\n` +
-          `• **NSFW Links:** ${am.antiNsfwLinks?.enabled ? '🟢' : '🔴'} ➔ \`${am.antiNsfwLinks?.action || 'delete'}\`\n` +
-          `• **Word Blacklist:** ${am.wordFilter?.enabled ? '🟢' : '🔴'} (${am.wordFilter?.words?.length || 0} words) ➔ \`${am.wordFilter?.action || 'delete'}\`\n` +
-          `• **Caps Filter:** ${am.antiCaps?.enabled ? '🟢' : '🔴'} (>${am.antiCaps?.maxPercentage || 70}%) ➔ \`${am.antiCaps?.action || 'delete'}\`\n` +
-          `• **Emoji Spam:** ${am.antiEmojiSpam?.enabled ? '🟢' : '🔴'} (>${am.antiEmojiSpam?.maxEmojis || 6}) ➔ \`${am.antiEmojiSpam?.action || 'delete'}\`\n` +
-          `• **Alt Account Detection:** ${am.altDetection?.enabled ? '🟢' : '🔴'} (min ${am.altDetection?.minDays || 7} days) ➔ \`${am.altDetection?.action || 'kick'}\`\n` +
-          `• **Anti-Raid Flood:** ${am.antiRaid?.enabled ? '🟢' : '🔴'} (${am.antiRaid?.joinThreshold || 8} joins in 10s) ➔ \`${am.antiRaid?.action || 'lockdown'}\``
-        )
-        .setTimestamp();
-      return safeReply(interaction, { embeds: [embed] });
-    }
-
-    // ── /automod config (PREVIOUSLY MISSING — NOW FULLY FUNCTIONAL) ──
-    if (sub === 'config') {
-      const embed = new EmbedBuilder()
-        .setColor(THEME_COLORS.SILVER)
-        .setTitle(`⚙️ AutoMod Configuration Dashboard — ${guild.name}`)
-        .setDescription(
-          `**Engine Status:** ${am.enabled ? '🟢 **ONLINE & ACTIVE**' : '🔴 **DISABLED**'}\n\n` +
-          `**🛡️ Detection Rules & Configured Punishments:**\n` +
-          `• **Message Flood (Anti-Spam):** ${am.antiSpam?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiSpam?.action || 'timeout'}\` | Max: \`${am.antiSpam?.maxMessages || 5} msgs / ${(am.antiSpam?.windowMs || 5000)/1000}s\`\n` +
-          `• **Duplicate Messages:** ${am.antiDuplicate?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiDuplicate?.action || 'delete'}\` | Max: \`${am.antiDuplicate?.maxDuplicates || 3}x\`\n` +
-          `• **Mention Spam:** ${am.antiMentionSpam?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiMentionSpam?.action || 'timeout'}\` | Limit: \`${am.antiMentionSpam?.maxMentions || 5} mentions\`\n` +
-          `• **@everyone / @here:** ${am.antiEveryone?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiEveryone?.action || 'delete'}\`\n` +
-          `• **Discord Invite Links:** ${am.antiInvites?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiInvites?.action || 'delete'}\`\n` +
-          `• **Suspicious External Links:** ${am.antiLinks?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiLinks?.action || 'delete'}\`\n` +
-          `• **Prohibited Words Filter:** ${am.wordFilter?.enabled ? '🟢' : '🔴'} | Action: \`${am.wordFilter?.action || 'delete'}\` | Words: \`${am.wordFilter?.words?.length || 0}\`\n` +
-          `• **Excessive Caps:** ${am.antiCaps?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiCaps?.action || 'delete'}\` | Threshold: \`${am.antiCaps?.maxPercentage || 70}%\`\n` +
-          `• **Emoji / Reaction Spam:** ${am.antiEmojiSpam?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiEmojiSpam?.action || 'delete'}\` | Max: \`${am.antiEmojiSpam?.maxEmojis || 6}\`\n` +
-          `• **Alt Account Interceptor:** ${am.altDetection?.enabled ? '🟢' : '🔴'} | Action: \`${am.altDetection?.action || 'kick'}\` | Min Age: \`${am.altDetection?.minDays || 7} days\`\n` +
-          `• **Raid Join Flood:** ${am.antiRaid?.enabled ? '🟢' : '🔴'} | Action: \`${am.antiRaid?.action || 'lockdown'}\`\n\n` +
-          `**👥 Exemptions & Whitelist:**\n` +
-          `• Whitelisted Users: **${am.whitelistUsers?.length || 0}**\n` +
-          `• Whitelisted Roles: **${am.whitelistRoles?.length || 0}**\n` +
-          `• Ignored Channels: **${am.ignoredChannels?.length || 0}**`
-        )
-        .setFooter({ text: 'Use /automod whitelist or /automod blacklist to adjust filters' })
-        .setTimestamp();
-      return safeReply(interaction, { embeds: [embed] });
-    }
-
-    // ── /automod test (PREVIOUSLY MISSING — NOW SAFE DIAGNOSTIC & SIMULATION) ──
-    if (sub === 'test') {
-      await interaction.deferReply({ ephemeral: true });
-      const diag = await runAutoModDiagnostic(guild);
-
-      const embed = new EmbedBuilder()
-        .setColor(diag.operational ? THEME_COLORS.SUCCESS : THEME_COLORS.WARNING)
-        .setTitle(`🧪 AutoMod Diagnostic & Simulation Suite — ${guild.name}`)
-        .setDescription(
-          `**System Health:** ${diag.operational ? '🟢 **FULLY OPERATIONAL**' : '⚠️ **ATTENTION REQUIRED**'}\n` +
-          `**Active Rules:** **${diag.activeRulesCount} / 12** active\n\n` +
-          `**🛡️ Permissions & Setup Validation:**\n` +
-          diag.checks.map(c => `• ✅ ${c}`).join('\n') +
-          (diag.issues.length > 0 ? '\n\n**⚠️ Issues Detected:**\n' + diag.issues.map(i => `• ${i}`).join('\n') : '') +
-          `\n\n**🔬 Safe Simulation Test Results (No Members Harmed):**\n` +
-          diag.simulations.map(s => `• 🧪 ${s}`).join('\n')
-        )
-        .setFooter({ text: 'Simulation mode executed safely. Zero members modified.' })
-        .setTimestamp();
-
-      return interaction.editReply({ embeds: [embed] });
-    }
-
-    if (sub === 'blacklist') {
-      const action = interaction.options.getString('action', true);
-      const word = interaction.options.getString('word')?.toLowerCase();
-      if (!config.automod.wordFilter) config.automod.wordFilter = { enabled: true, words: [] };
-      if (action === 'add' && word) {
-        if (!config.automod.wordFilter.words.includes(word)) config.automod.wordFilter.words.push(word);
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, `✅ Added \`${word}\` to word blacklist.`);
-      }
-      if (action === 'remove' && word) {
-        config.automod.wordFilter.words = config.automod.wordFilter.words.filter(w => w !== word);
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, `❌ Removed \`${word}\` from word blacklist.`);
-      }
-      if (action === 'list') {
-        const words = config.automod.wordFilter.words || [];
-        return safeReply(interaction, `📝 **Blacklisted Words (${words.length}):**\n${words.join(', ') || 'None'}`);
-      }
+      return safeReply(interaction, buildAutoModPunishmentPanel(guild, modKey), true);
     }
 
     if (sub === 'whitelist') {
-      const action = interaction.options.getString('action', true);
-      const u = interaction.options.getUser('user');
-      const r = interaction.options.getRole('role');
-      const c = interaction.options.getChannel('channel');
-      if (!config.automod.whitelistUsers) config.automod.whitelistUsers = [];
-      if (!config.automod.whitelistRoles) config.automod.whitelistRoles = [];
-      if (!config.automod.ignoredChannels) config.automod.ignoredChannels = [];
-
-      if (action === 'add') {
-        if (u && !config.automod.whitelistUsers.includes(u.id)) config.automod.whitelistUsers.push(u.id);
-        if (r && !config.automod.whitelistRoles.includes(r.id)) config.automod.whitelistRoles.push(r.id);
-        if (c && !config.automod.ignoredChannels.includes(c.id)) config.automod.ignoredChannels.push(c.id);
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, '✅ AutoMod exemption added.');
+      const action = interaction.options.getString('action') || 'list';
+      const target = interaction.options.getUser('target');
+      if (action === 'add_user' || action === 'add_bot') {
+        if (!target) return safeReply(interaction, '❌ Please specify a `target` user or bot.', true);
+        const type = action === 'add_bot' || target.bot ? 'bot' : 'user';
+        const res = addAutoModWhitelist(guild.id, target.id, type);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Added ${type} <@${target.id}> to AutoMod whitelist`);
+        return safeReply(interaction, { content: `✅ Added **${type}** <@${target.id}> to the AutoMod whitelist.`, ...buildAutoModWhitelistPanel(guild, 1) }, true);
       }
-      if (action === 'remove') {
-        if (u) config.automod.whitelistUsers = config.automod.whitelistUsers.filter(id => id !== u.id);
-        if (r) config.automod.whitelistRoles = config.automod.whitelistRoles.filter(id => id !== r.id);
-        if (c) config.automod.ignoredChannels = config.automod.ignoredChannels.filter(id => id !== c.id);
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, '❌ AutoMod exemption removed.');
+      if (action === 'remove_user' || action === 'remove_bot') {
+        if (!target) return safeReply(interaction, '❌ Please specify a `target` user or bot.', true);
+        const type = action === 'remove_bot' || target.bot ? 'bot' : 'user';
+        const res = removeAutoModWhitelist(guild.id, target.id, type);
+        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
+        logAutoModConfigChange(guild, user.id, `Removed ${type} <@${target.id}> from AutoMod whitelist`, 'warning');
+        return safeReply(interaction, { content: `🗑️ Removed **${type}** <@${target.id}> from the AutoMod whitelist.`, ...buildAutoModWhitelistPanel(guild, 1) }, true);
       }
-      if (action === 'list') {
-        return safeReply(interaction, `**Whitelisted Users:** ${config.automod.whitelistUsers.map(id => `<@${id}>`).join(', ') || 'None'}\n**Whitelisted Roles:** ${config.automod.whitelistRoles.map(id => `<@&${id}>`).join(', ') || 'None'}\n**Ignored Channels:** ${config.automod.ignoredChannels.map(id => `<#${id}>`).join(', ') || 'None'}`);
-      }
-    }
-
-    if (sub === 'punishment') {
-      const ruleKey = interaction.options.getString('rule', true);
-      const action = interaction.options.getString('action', true);
-      const durationInput = interaction.options.getString('timeout_duration');
-
-      if (!config.automod) config.automod = {};
-
-      const targetRules = ruleKey === 'all'
-        ? ALL_AUTOMOD_RULES
-        : [ruleKey];
-
-      if (action === 'enable') {
-        config.automod.enabled = true;
-        for (const k of targetRules) {
-          if (!config.automod[k]) config.automod[k] = {};
-          config.automod[k].enabled = true;
-        }
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, `🟢 **${ruleKey === 'all' ? 'ALL AutoMod Rules' : (RULE_NAMES[ruleKey] || ruleKey)}** have been **ENABLED**.`);
-      }
-
-      if (action === 'disable') {
-        for (const k of targetRules) {
-          if (!config.automod[k]) config.automod[k] = {};
-          config.automod[k].enabled = false;
-        }
-        saveGuildConfig(guild.id, config);
-        return safeReply(interaction, `🔴 **${ruleKey === 'all' ? 'ALL AutoMod Rules' : (RULE_NAMES[ruleKey] || ruleKey)}** have been **DISABLED**.`);
-      }
-
-      let timeoutSec = null;
-      if (durationInput) {
-        const ms = parseDuration(durationInput);
-        if (ms > 0) {
-          timeoutSec = Math.max(5, Math.min(86400 * 28, Math.round(ms / 1000)));
-        }
-      }
-
-      for (const k of targetRules) {
-        if (!config.automod[k]) config.automod[k] = {};
-        config.automod[k].action = action;
-        if (timeoutSec !== null && action === 'timeout') {
-          config.automod[k].timeoutSec = timeoutSec;
-        }
-      }
-
-      saveGuildConfig(guild.id, config);
-
-      const actionBadge = {
-        delete: '🗑️ Delete Message Only',
-        warn: '⚠️ Delete + Issue Warning Strike',
-        timeout: `⏳ Delete + Timeout User${timeoutSec ? ` (${timeoutSec}s)` : ''}`,
-        kick: '👢 Delete + Kick User',
-        ban: '🔨 Delete + Ban User',
-        log: '📝 Log Only (No Punishment)',
-      }[action] || action;
-
-      const embed = new EmbedBuilder()
-        .setColor(THEME_COLORS.SILVER)
-        .setTitle('⚖️ AutoMod Punishment Customized!')
-        .setDescription(
-          `• **Target Rule:** \`${RULE_NAMES[ruleKey] || ruleKey}\`\n` +
-          `• **Configured Punishment:** ${actionBadge}\n` +
-          `${timeoutSec && action === 'timeout' ? `• **Timeout Duration:** \`${timeoutSec} seconds\`\n` : ''}\n` +
-          `Use \`/automod status\` to inspect your complete active punishment matrix.`
-        )
-        .setFooter({ text: 'Changes apply immediately across all chat channels' })
-        .setTimestamp();
-
-      return safeReply(interaction, { embeds: [embed] });
+      return safeReply(interaction, buildAutoModWhitelistPanel(guild, 1), true);
     }
   }
 
-  // AutoMod Legacy Shortcuts
-  if (commandName === 'antispam') {
-    const toggle = interaction.options.getString('toggle', true) === 'on';
-    if (!config.automod.antiSpam) config.automod.antiSpam = {};
-    config.automod.antiSpam.enabled = toggle;
-    saveGuildConfig(guild.id, config);
-    return safeReply(interaction, `🛡️ Anti-Spam filter **${toggle ? 'ENABLED' : 'DISABLED'}**.`);
-  }
-
-  if (commandName === 'antilink') {
-    const toggle = interaction.options.getString('toggle', true) === 'on';
-    if (!config.automod.antiLinks) config.automod.antiLinks = {};
-    config.automod.antiLinks.enabled = toggle;
-    saveGuildConfig(guild.id, config);
-    return safeReply(interaction, `🛡️ Anti-Link filter **${toggle ? 'ENABLED' : 'DISABLED'}**.`);
-  }
-
+  // Anti-Raid Quick Toggle
   if (commandName === 'antiraid') {
     const toggle = interaction.options.getString('toggle', true) === 'on';
-    if (!config.automod.antiRaid) config.automod.antiRaid = {};
-    config.automod.antiRaid.enabled = toggle;
+    if (!config.antiRaid) config.antiRaid = {};
+    config.antiRaid.enabled = toggle;
     saveGuildConfig(guild.id, config);
     return safeReply(interaction, `🛡️ Anti-Raid join filter **${toggle ? 'ENABLED' : 'DISABLED'}**.`);
-  }
-
-  if (commandName === 'altdetection') {
-    const toggle = interaction.options.getString('toggle', true) === 'on';
-    const minDays = interaction.options.getInteger('mindays') || 7;
-    if (!config.automod.altDetection) config.automod.altDetection = {};
-    config.automod.altDetection.enabled = toggle;
-    config.automod.altDetection.minDays = minDays;
-    saveGuildConfig(guild.id, config);
-    return safeReply(interaction, `🛡️ Alt Account Detection **${toggle ? 'ENABLED' : 'DISABLED'}** (Minimum age: **${minDays} days**).`);
-  }
-
-  if (commandName === 'wordfilter') {
-    const toggle = interaction.options.getString('toggle', true) === 'on';
-    if (!config.automod.wordFilter) config.automod.wordFilter = { enabled: true, words: [] };
-    config.automod.wordFilter.enabled = toggle;
-    saveGuildConfig(guild.id, config);
-    return safeReply(interaction, `🛡️ Word Filter **${toggle ? 'ENABLED' : 'DISABLED'}**.`);
-  }
-
-  if (commandName === 'addword') {
-    const word = interaction.options.getString('word', true).toLowerCase();
-    if (!config.automod.wordFilter) config.automod.wordFilter = { enabled: true, words: [] };
-    if (!config.automod.wordFilter.words.includes(word)) config.automod.wordFilter.words.push(word);
-    saveGuildConfig(guild.id, config);
-    return safeReply(interaction, `✅ Added \`${word}\` to blacklist.`);
-  }
-
-  if (commandName === 'removeword') {
-    const word = interaction.options.getString('word', true).toLowerCase();
-    if (config.automod.wordFilter?.words) {
-      config.automod.wordFilter.words = config.automod.wordFilter.words.filter(w => w !== word);
-      saveGuildConfig(guild.id, config);
-    }
-    return safeReply(interaction, `❌ Removed \`${word}\` from blacklist.`);
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -3166,51 +2789,31 @@ async function _dispatchCommandInner(interaction, context = {}) {
   // 8a. INTERACTIVE PANEL — /panel
   // ─────────────────────────────────────────────────────────────
   if (commandName === 'panel') {
-    const am = config.automod || {};
     const sec = config.security || {};
     const quarantinedCount = getQuarantinedCount(guild.id);
 
     // Status card embed
     const embed = new EmbedBuilder()
       .setColor(THEME_COLORS.SILVER)
-      .setTitle('⚡ THOR APEX — Admin Control Centre')
+      .setTitle('◈ THOR APEX — Admin Control Centre')
       .setDescription(
-        `**🤖 AutoMod Engine:** ${am.enabled ? '🟢 Active' : '🔴 Disabled'}\n` +
-        `**🛡️ Anti-Nuke:** ${sec.antiNuke ? '🟢 Active' : '🔴 Disabled'}\n` +
-        `**🔒 Server Lockdown:** ${sec.lockdown ? '🔴 LOCKED DOWN' : '🟢 Normal'}\n` +
-        `**⚠️ Quarantined Members:** ${quarantinedCount > 0 ? `🟡 **${quarantinedCount} members**` : '🟢 None'}\n` +
-        `**🚨 DEFCON Level:** ${sec.defcon === 1 ? '🔴 DEFCON 1 — Raid Underway' : sec.defcon === 2 ? '🟡 DEFCON 2 — High Alert' : '🟢 DEFCON 3 — Normal'}\n\n` +
+        `${THEME_SYMBOLS.DIVIDER}\n` +
+        `${THEME_SYMBOLS.BULLET} **Server Lockdown:** ${sec.lockdown ? '🔴 LOCKED DOWN' : '🟢 Normal'}\n` +
+        `${THEME_SYMBOLS.BULLET} **Panic Mode:** ${sec.panicMode?.active ? '🔴 ACTIVE' : '🟢 Normal'}\n` +
+        `${THEME_SYMBOLS.BULLET} **Quarantined Members:** ${quarantinedCount > 0 ? `🟡 **${quarantinedCount} members**` : '🟢 None'}\n` +
+        `${THEME_SYMBOLS.BULLET} **DEFCON Level:** ${sec.defcon === 1 ? '🔴 DEFCON 1 — Raid Underway' : sec.defcon === 2 ? '🟡 DEFCON 2 — High Alert' : '🟢 DEFCON 3 — Normal'}\n` +
+        `${THEME_SYMBOLS.DIVIDER}\n` +
         `*Click a button below to take immediate action.*`
       )
-      .setFooter({ text: 'Only visible to you • Actions apply immediately' })
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
-    // Row 1: Core toggle buttons
+    // Row 1: Core emergency controls
     const row1 = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('panel_toggle_automod')
-        .setLabel(am.enabled ? '🔴 Disable AutoMod' : '🟢 Enable AutoMod')
-        .setStyle(am.enabled ? ButtonStyle.Danger : ButtonStyle.Success),
-      new ButtonBuilder()
-        .setCustomId('panel_toggle_antinuke')
-        .setLabel(sec.antiNuke ? '🔴 Disable Anti-Nuke' : '🟢 Enable Anti-Nuke')
-        .setStyle(sec.antiNuke ? ButtonStyle.Danger : ButtonStyle.Success),
       new ButtonBuilder()
         .setCustomId('panel_lockdown')
         .setLabel(sec.lockdown ? '🔓 Lift Lockdown' : '🔒 Quick Lockdown')
         .setStyle(sec.lockdown ? ButtonStyle.Secondary : ButtonStyle.Danger),
-    );
-
-    // Row 2: Management buttons
-    const row2 = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('panel_edit_filters')
-        .setLabel('⚙️ Edit Filter Rules')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId('panel_automod_diag')
-        .setLabel('🔍 Run AutoMod Diagnostic')
-        .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId('panel_release_quarantine')
         .setLabel(`🟢 Release Quarantine (${quarantinedCount})`)
@@ -3218,34 +2821,34 @@ async function _dispatchCommandInner(interaction, context = {}) {
         .setDisabled(quarantinedCount === 0),
     );
 
-    // Row 3: Threat level selector
-    const row3 = new ActionRowBuilder().addComponents(
+    // Row 2: Threat level selector
+    const row2 = new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
         .setCustomId('panel_defcon_select')
         .setPlaceholder('🎯 Change DEFCON Threat Level...')
         .addOptions([
           {
             label: '🟢 DEFCON 3 — Normal Operations',
-            description: 'Standard AutoMod & Anti-Nuke. Unrestricted access.',
+            description: 'Standard security posture. Unrestricted access.',
             value: 'defcon_3',
             emoji: '🟢',
           },
           {
             label: '🟡 DEFCON 2 — High Alert',
-            description: 'Block accounts <3 days old. External links restricted.',
+            description: 'Elevated monitoring and rapid response readiness.',
             value: 'defcon_2',
             emoji: '🟡',
           },
           {
             label: '🔴 DEFCON 1 — Raid Underway',
-            description: 'Instant lockdown. Rate limits enforced. Joins quarantined.',
+            description: 'Instant lockdown. Joins restricted.',
             value: 'defcon_1',
             emoji: '🔴',
           },
         ])
     );
 
-    return safeReply(interaction, { embeds: [embed], components: [row1, row2, row3], ephemeral: true });
+    return safeReply(interaction, { embeds: [embed], components: [row1, row2], ephemeral: true });
   }
 
   // ─────────────────────────────────────────────────────────────

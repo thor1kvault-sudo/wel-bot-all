@@ -461,83 +461,14 @@ test('SO-12: Canonical /security status, audit, incidents, test execute with cor
   }
 });
 
-test('SO-13: Canonical /security antinuke status, configure, test execute correctly', async () => {
-  const guild = createMockGuild({ ownerId: 'admin_user_1' });
-  const adminMember = {
-    id: 'admin_user_1',
-    user: { id: 'admin_user_1', tag: 'Admin#0001' },
-    permissions: { has: () => true },
-  };
-
-  // 1. Configure
-  let confEmbed = null;
-  const confInteraction = {
-    commandName: 'security',
-    guild,
-    member: adminMember,
-    user: adminMember.user,
-    options: {
-      getSubcommandGroup: () => 'antinuke',
-      getSubcommand: () => 'configure',
-      getString: (name) => {
-        if (name === 'toggle') return 'enable';
-        if (name === 'action') return 'strip_and_ban';
-        return null;
-      },
-      getInteger: (name) => {
-        if (name === 'channel_delete_limit') return 5;
-        if (name === 'window_seconds') return 20;
-        return null;
-      },
-    },
-    reply: async (opts) => { confEmbed = opts.embeds?.[0]?.data; },
-    isChatInputCommand: () => true,
-  };
-  await dispatchCommand(confInteraction, {});
-  assert.ok(confEmbed);
-  assert.ok(confEmbed.title.includes('Anti-Nuke Configuration Updated'));
-
-  const saved = getGuildConfig(guild.id);
-  assert.strictEqual(saved.security.antiNuke, true);
-  assert.strictEqual(saved.security.action, 'strip_and_ban');
-  assert.strictEqual(saved.security.thresholds.channelDelete.limit, 5);
-  assert.strictEqual(saved.security.thresholds.channelDelete.windowMs, 20000);
-
-  // 2. Status
-  let statusEmbed = null;
-  const statusInteraction = {
-    commandName: 'security',
-    guild,
-    member: adminMember,
-    user: adminMember.user,
-    options: {
-      getSubcommandGroup: () => 'antinuke',
-      getSubcommand: () => 'status',
-    },
-    reply: async (opts) => { statusEmbed = opts.embeds?.[0]?.data; },
-    isChatInputCommand: () => true,
-  };
-  await dispatchCommand(statusInteraction, {});
-  assert.ok(statusEmbed);
-  assert.ok(statusEmbed.title.includes('Anti-Nuke Status'));
-
-  // 3. Test
-  let testEmbed = null;
-  const testInteraction = {
-    commandName: 'security',
-    guild,
-    member: adminMember,
-    user: adminMember.user,
-    options: {
-      getSubcommandGroup: () => 'antinuke',
-      getSubcommand: () => 'test',
-    },
-    reply: async (opts) => { testEmbed = opts.embeds?.[0]?.data; },
-    isChatInputCommand: () => true,
-  };
-  await dispatchCommand(testInteraction, {});
-  assert.ok(testEmbed);
-  assert.ok(testEmbed.title.includes('Anti-Nuke Pipeline Simulation'));
+test('SO-13: Legacy /security antinuke group is intentionally removed in Phase 1', () => {
+  const { buildApplicationCommands } = require('../src/commands/commandRegistry');
+  const secCmd = buildApplicationCommands()
+    .map(c => (typeof c.toJSON === 'function' ? c.toJSON() : c))
+    .find(c => c.name === 'security');
+  assert.ok(secCmd, '/security command must still exist');
+  const hasAntiNuke = (secCmd.options || []).some(o => o.name === 'antinuke');
+  assert.strictEqual(hasAntiNuke, false, '/security antinuke group must be removed');
 });
 
 test('SO-14: Canonical /security antomod & antimod status, configure, test execute correctly', async () => {

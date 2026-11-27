@@ -18,8 +18,8 @@ const STATIC_HELP_CATEGORIES = {
       '━━━━━━━━━━━━━━━━━━\n' +
       '**Select a category below to inspect commands.**\n\n' +
       '▪ **Moderation** — Warn, timeout, kick, ban, purge & QuickMod\n' +
-      '▪ **Security & Anti-Nuke** — Real-time nuke interception, Panic Mode & Lockdown\n' +
-      '▪ **AutoMod** — 12 detection filters with custom punishments\n' +
+      '▪ **Security & AntiNuke** — 22-module AntiNuke, Auto Recovery, Lockdown & Panic Mode\n' +
+      '▪ **AutoMod** — 19-module real-time chat, link, scam & attachment defense\n' +
       '▪ **Server Logs** — 15 dedicated event log channels\n' +
       '▪ **Welcome & Goodbye** — Custom welcome cards & departure messages\n' +
       '▪ **Music** — High-fidelity player, queue, radio, 24/7 & Spotify\n' +
@@ -56,53 +56,36 @@ const STATIC_HELP_CATEGORIES = {
   },
   security: {
     emoji: '🛡️',
-    label: 'Security & Anti-Nuke',
-    title: '🛡️ Security & Anti-Nuke Commands',
+    label: 'Security & AntiNuke',
+    title: '🛡️ Security & AntiNuke Commands',
     description:
+      '`/antinuke enable` — Open Black Chrome 22-module AntiNuke Enable Panel\n' +
+      '`/antinuke disable` — Open AntiNuke Disable Panel (Linked Role Protection always ON)\n' +
+      '`/antinuke status` — View protection status, Auto Recovery, whitelist & recent incidents\n' +
+      '`/antinuke whitelist` — Manage trusted users & bots (paginated, with confirmation)\n' +
       '`/security status` — View current server security and protection status\n' +
       '`/security lockdown` — Restrict configured channels during a security emergency\n' +
       '`/security unlock` — Restore permissions changed by the lockdown system\n' +
-      '`/security diagnostics` — View measured internal pipeline latency & telemetry\n' +
-      '`/security incidents` — View recent security incident intercept history\n' +
-      '`/security audit` — High-level permission hierarchy & health check\n' +
-      '`/security test` — Dry-run security notification pipeline safely\n' +
-      '`/security antinuke status` — View Anti-Nuke settings and detection health\n' +
-      '`/security antinuke configure` — Configure Anti-Nuke thresholds and response actions\n' +
-      '`/security antinuke test` — Simulate detection scenario without destructive actions\n' +
+      '`/security panic` — Emergency Panic Mode role quarantine & restore\n' +
       '`/security antimod status|configure|test` — Anti-moderator abuse protection\n' +
       '`/security antiraid status|configure|test` — Anti-raid join flood & risk scoring\n' +
-      '`/security trust add|remove|list` — Manage trusted identities exempt from security\n' +
-      '`/security config view|reset` — View complete config or reset to factory defaults\n' +
       '`/lockdown` — Quick toggle for server-wide emergency lockdown (on/off)\n' +
-      '`/whitelist` — Quick shortcut to manage trusted security identities\n' +
       '`/threat` — Switch server DEFCON threat level (1: Emergency, 2: High, 3: Normal)\n' +
-      '`/quarantine` — View and manage quarantined members (status/release)\n' +
-      '`/raidmode` — Manual rapid raid defense countermeasures\n' +
-      '`/vpncheck` — Analyze account risk score or lookup IP flags',
+      '`/quarantine` — View and manage quarantined members (status/release)',
     color: THEME_HEX.DANGER,
   },
   automod: {
     emoji: '🤖',
     label: 'AutoMod',
-    title: '🤖 AutoMod Engine Commands',
+    title: '🤖 AutoMod 19-Module Defense System',
     description:
-      '`/automod status` — View active AutoMod rules and their settings\n' +
-      '`/automod config` — Interactive dashboard to configure spam, mention, link & keyword rules\n' +
-      '`/automod enable [rule]` — Enable AutoMod engine or a specific filter rule\n' +
-      '`/automod disable [rule]` — Disable AutoMod engine or a specific filter rule\n' +
-      '`/automod enableall` — Enable all 12 detection rules at once\n' +
-      '`/automod disableall` — Disable all 12 detection rules at once\n' +
-      '`/automod whitelist action:add|remove|list` — Manage AutoMod exemptions for users/roles/channels\n' +
-      '`/automod blacklist action:add|remove|list` — Manage word blacklist (add/remove/list words)\n' +
-      '`/automod test` — Run safe diagnostic & filter simulation without punishing real users\n' +
-      '`/automod punishment rule:<rule> action:<action>` — Customize punishment (delete, warn, timeout, kick, ban, log)\n\n' +
-      '**Quick Toggle Shortcuts:**\n' +
-      '`/antispam` — Toggle rapid message velocity spam filter\n' +
-      '`/antilink` — Toggle external URL & link filter\n' +
-      '`/antiraid` — Toggle join-flood raid filter\n' +
-      '`/altdetection` — Toggle new / unverified account detection\n' +
-      '`/wordfilter` — Toggle profanity and word blacklist filter\n\n' +
-      '**12 Automated Detection Filters:** Anti-Spam, Duplicate Messages, Mention Spam, @everyone Ping, Discord Invites, External Links, NSFW Links, Word Blacklist, Caps Lock, Emoji Spam, Alt Account Detection, Anti-Raid',
+      '`/automod enable` — Open Black Chrome 19-module AutoMod Enable Panel\n' +
+      '`/automod disable` — Open AutoMod Disable Panel\n' +
+      '`/automod status` — View active/disabled modules, whitelist, ignores & incidents\n' +
+      '`/automod punishment` — Configure punishment & timeout duration per module\n' +
+      '`/automod whitelist` — Manage trusted users & bots exempt from AutoMod\n' +
+      '`/automod ignore channel|role|reset` — Ignore specific channels or roles\n' +
+      '`/automod unignore channel|role` — Remove channel or role ignore exemptions',
     color: THEME_HEX.SUCCESS,
   },
   logs: {

@@ -52,7 +52,8 @@ test('PERF-1: /performance slash command exists in canonical command registry', 
   const perfCmd = commands.find(c => c.name === 'performance');
   assert.ok(perfCmd, 'Expected /performance command in registry');
   assert.strictEqual(perfCmd.name, 'performance');
-  assert.strictEqual(commands.length, 100, 'Command registry must remain within Discord 100-command limit');
+  assert.strictEqual(commands.length, 96, 'Command registry must reflect 96 active commands (94 base + /antinuke + /automod)');
+  assert.ok(commands.length <= 100, 'Command registry must remain within Discord 100-command limit');
 });
 
 test('PERF-2: perfMonitor ring buffers record executions and compute p50, p95, p99 accurately', () => {

@@ -11,8 +11,6 @@ const os    = require('os');
 
 // ── Specialized Modules ──
 const { getGuildConfig, saveGuildConfig, updateGuildConfig, flushAllPendingWrites } = require('./src/config/guildConfig');
-const { handleAntiNukeEvent, isTrustedUser } = require('./src/security/antiNuke');
-const { processMessage, processMemberJoin } = require('./src/automod/autoModEngine');
 const {
   setupAllLogChannels, resolveLogChannel, logMember, logMessage,
   logModeration, logSecurity, logRole, logChannel, logVoice,
@@ -35,6 +33,11 @@ const {
   processRaidJoin, releaseAllQuarantine, releaseMember, getQuarantinedCount,
 } = require('./src/security/antiRaid');
 const { handleMentionNotification } = require('./src/notifications/mentionNotifier');
+const { handleAntiNukeSecurityEvent } = require('./src/security/antiNuke/antiNukeEngine');
+const { registerAntiNukeGatewayListeners } = require('./src/security/antiNuke/antiNukeGateway');
+const { handleAntiNukeComponent } = require('./src/security/antiNuke/antiNukePanels');
+const { processAutoModMessage } = require('./src/security/autoMod/autoModEngine');
+const { handleAutoModComponent } = require('./src/security/autoMod/autoModPanels');
 
 // Setup FFMPEG static if present & verify Linux permissions
 try {
@@ -495,9 +498,17 @@ async function startBot() {
       GatewayIntentBits.GuildInvites,
       GatewayIntentBits.GuildVoiceStates,
       GatewayIntentBits.GuildModeration,
+      GatewayIntentBits.GuildExpressions,
+      GatewayIntentBits.GuildWebhooks,
+      GatewayIntentBits.GuildIntegrations,
+      GatewayIntentBits.GuildScheduledEvents,
+      GatewayIntentBits.AutoModerationConfiguration,
     ],
     partials: [Partials.GuildMember, Partials.User, Partials.Channel, Partials.Message],
   });
+
+  // Register non-duplicate AntiNuke v14 Gateway & Audit Log stream listeners
+  registerAntiNukeGatewayListeners(client);
 
   runtimeState.client = client;
 
@@ -718,9 +729,15 @@ async function startBot() {
       if (!member) return;
       const guild = member.guild;
 
-      // Anti-Nuke: Unauthorized Bot Add Check
+      // Bot Join Log & AntiNuke Bot-Add Protection
       if (member.user.bot) {
-        await handleAntiNukeEvent(guild, AuditLogEvent.BotAdd, 'botAdd', `Bot Added (${member.user.tag})`, member.id);
+        await handleAntiNukeSecurityEvent({
+          guild,
+          eventKey: 'botAdd',
+          auditLogType: AuditLogEvent.BotAdd,
+          targetId: member.id,
+          details: `Unapproved bot added: ${member.user.tag}`,
+        }).catch(() => {});
         const embed = new EmbedBuilder()
           .setColor(THEME_COLORS.SILVER)
           .setTitle('🤖 Bot Joined Server')
@@ -733,10 +750,6 @@ async function startBot() {
       // Smart Anti-Raid Mass Join Quarantiner (Velocity-based wave detection)
       const raidCheck = await processRaidJoin(member);
       if (raidCheck?.intercepted) return;
-
-      // AutoMod Alt & Join-Raid Check (legacy alt detector)
-      const amCheck = await processMemberJoin(member);
-      if (amCheck?.intercepted) return;
 
       // Server Lockdown Check
       const config = getGuildConfig(guild.id, guild.name);
@@ -782,7 +795,13 @@ async function startBot() {
         const entry = logs?.entries.first();
         if (entry && Date.now() - entry.createdTimestamp < 5000 && entry.target?.id === user.id) {
           if (entry.action === AuditLogEvent.MemberKick) {
-            await handleAntiNukeEvent(guild, AuditLogEvent.MemberKick, 'memberKick', `Member Kicked (${user.tag || user.id})`, user.id, entry.executor);
+            await handleAntiNukeSecurityEvent({
+              guild,
+              eventKey: 'memberKick',
+              executor: entry.executor,
+              targetId: user.id,
+              details: `Member kicked: ${user.tag || user.id}`,
+            }).catch(() => {});
             if (entry.executor && !entry.executor.bot) {
               try {
                 const { handleModerationAction, MOD_ACTION_KEYS } = require('./src/security/antiMod');
@@ -821,15 +840,33 @@ async function startBot() {
       if (!newMember.guild) return;
       const guild = newMember.guild;
 
-      // 1. Detect timeout addition (Anti-Mod Mass Timeout check)
+      // 1. Detect timeout addition (AntiNuke memberTimeout + Anti-Mod Mass Timeout check)
       const timedOut = (!oldMember.isCommunicationDisabled || !oldMember.isCommunicationDisabled()) && (newMember.isCommunicationDisabled && newMember.isCommunicationDisabled());
       if (timedOut) {
+        await handleAntiNukeSecurityEvent({
+          guild,
+          eventKey: 'memberTimeout',
+          auditLogType: AuditLogEvent.MemberUpdate,
+          targetId: newMember.id,
+          details: `Member timed out: ${newMember.user?.tag || newMember.id}`,
+        }).catch(() => {});
         const { handleModerationAction, MOD_ACTION_KEYS } = require('./src/security/antiMod');
         const { resolveAuditActorRobust } = require('./src/security/securityEngine');
         const modActor = await resolveAuditActorRobust(guild, AuditLogEvent.MemberUpdate, newMember.id);
         if (modActor) {
           await handleModerationAction(guild, modActor, MOD_ACTION_KEYS.TIMEOUT, 'Timeout', `<@${newMember.id}>`);
         }
+      }
+
+      // 1b. Detect moderator nickname change (AntiNuke memberNickname)
+      if (oldMember.nickname !== newMember.nickname) {
+        await handleAntiNukeSecurityEvent({
+          guild,
+          eventKey: 'memberNickname',
+          auditLogType: AuditLogEvent.MemberUpdate,
+          targetId: newMember.id,
+          details: `Nickname changed for ${newMember.user?.tag || newMember.id}`,
+        }).catch(() => {});
       }
 
       // 2. Detect role additions
@@ -845,8 +882,13 @@ async function startBot() {
 
         const hasDangerousRole = addedRoles.some(r => dangerousFlags.some(f => r.permissions?.has(f)));
         if (hasDangerousRole) {
-          // Check audit log for role grant actor
-          await handleAntiNukeEvent(guild, AuditLogEvent.MemberRoleUpdate, 'dangerousPermGrant', `Dangerous Administrative Role Assigned to (${newMember.user.tag})`, newMember.id);
+          await handleAntiNukeSecurityEvent({
+            guild,
+            eventKey: 'dangerousMemberRole',
+            auditLogType: AuditLogEvent.MemberRoleUpdate,
+            targetId: newMember.id,
+            details: `Dangerous role granted to ${newMember.user?.tag || newMember.id}`,
+          }).catch(() => {});
           const { handleModerationAction, MOD_ACTION_KEYS } = require('./src/security/antiMod');
           const { resolveAuditActorRobust } = require('./src/security/securityEngine');
           const modActor = await resolveAuditActorRobust(guild, AuditLogEvent.MemberRoleUpdate, newMember.id);
@@ -858,13 +900,26 @@ async function startBot() {
     } catch (_) {}
   });
 
-  // ── Message Create Event (AutoMod, Prefix Commands) ──
+  // ── Message Create Event (Mentions, AFK, Prefix Commands) ──
   client.on('messageCreate', async (message) => {
     try {
       if (!message || message.author?.bot || !message.guild) return;
 
-      // Evaluate AutoMod filters
-      await processMessage(message);
+      // ── AutoMod 19-Module Defense Pipeline ──
+      const autoModRes = await processAutoModMessage(message).catch(() => null);
+      if (autoModRes?.intercepted) return;
+
+      // ── AntiNuke Everyone/Here Protection ──
+      if (message.mentions?.everyone || /@(?:everyone|here)\b/i.test(message.content || '')) {
+        await handleAntiNukeSecurityEvent({
+          guild: message.guild,
+          eventKey: 'everyoneHere',
+          executor: message.author,
+          targetId: message.channel?.id,
+          details: `Mass @everyone/@here mention in #${message.channel?.name || message.channel?.id}`,
+          eventId: `ev_here_${message.id}`,
+        }).catch(() => {});
+      }
 
       // ── Member Mention Notification DM ──
       try {
@@ -915,10 +970,17 @@ async function startBot() {
     }
   });
 
-  // ── Message Delete & Edit Logging ──
+  // ── Message Delete & Edit Logging + AntiNuke / AutoMod ──
   client.on('messageDelete', async (message) => {
     try {
       if (!message.guild || message.author?.bot) return;
+      await handleAntiNukeSecurityEvent({
+        guild: message.guild,
+        eventKey: 'messageDeleteMod',
+        auditLogType: AuditLogEvent.MessageDelete,
+        targetId: message.author?.id || null,
+        details: `Moderator deleted message in #${message.channel?.name || message.channel?.id}`,
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Message Deleted')
@@ -932,8 +994,7 @@ async function startBot() {
     try {
       if (!newMessage.guild || newMessage.author?.bot) return;
       if (oldMessage.content === newMessage.content) return;
-      // Re-evaluate AutoMod on edited content
-      await processMessage(newMessage);
+      await processAutoModMessage(newMessage).catch(() => {});
 
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.WARNING)
@@ -944,11 +1005,17 @@ async function startBot() {
     } catch (_) {}
   });
 
-  // ── Channel Create, Delete, Update (Anti-Nuke Intercepts) ──
+  // ── Channel Create, Delete, Update Logs & AntiNuke ──
   client.on('channelCreate', async (channel) => {
     try {
       if (!channel.guild) return;
-      await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelCreate, 'channelCreate', `Channel Created (#${channel.name})`, channel.id);
+      await handleAntiNukeSecurityEvent({
+        guild: channel.guild,
+        eventKey: 'channelCreate',
+        auditLogType: AuditLogEvent.ChannelCreate,
+        targetId: channel.id,
+        details: `Channel created: #${channel.name}`,
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.SUCCESS)
         .setTitle('📁 Channel Created')
@@ -963,7 +1030,21 @@ async function startBot() {
   client.on('channelDelete', async (channel) => {
     try {
       if (!channel.guild) return;
-      await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelDelete, 'channelDelete', `Channel Deleted (#${channel.name})`, channel.id);
+      await handleAntiNukeSecurityEvent({
+        guild: channel.guild,
+        eventKey: 'channelDelete',
+        auditLogType: AuditLogEvent.ChannelDelete,
+        targetId: channel.id,
+        details: `Channel deleted: #${channel.name}`,
+        recoverySnapshot: {
+          name: channel.name,
+          type: channel.type,
+          parentId: channel.parentId || null,
+          topic: channel.topic || '',
+          nsfw: Boolean(channel.nsfw),
+          rateLimitPerUser: channel.rateLimitPerUser || 0,
+        },
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Channel Deleted')
@@ -978,7 +1059,13 @@ async function startBot() {
   client.on('channelUpdate', async (oldChannel, newChannel) => {
     try {
       if (!newChannel.guild) return;
-      await handleAntiNukeEvent(newChannel.guild, AuditLogEvent.ChannelUpdate, 'channelUpdate', `Channel Modified (#${newChannel.name})`, newChannel.id);
+      await handleAntiNukeSecurityEvent({
+        guild: newChannel.guild,
+        eventKey: 'channelUpdate',
+        auditLogType: AuditLogEvent.ChannelUpdate,
+        targetId: newChannel.id,
+        details: `Channel updated: #${newChannel.name}`,
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.WARNING)
         .setTitle('⚙️ Channel Updated')
@@ -990,11 +1077,17 @@ async function startBot() {
     }
   });
 
-  // ── Role Create, Delete, Update (Dangerous Perm Escalation) ──
+  // ── Role Create, Delete, Update Logs & AntiNuke ──
   client.on('roleCreate', async (role) => {
     try {
       if (!role.guild) return;
-      await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleCreate, 'roleCreate', `Role Created (${role.name})`, role.id);
+      await handleAntiNukeSecurityEvent({
+        guild: role.guild,
+        eventKey: 'roleCreate',
+        auditLogType: AuditLogEvent.RoleCreate,
+        targetId: role.id,
+        details: `Role created: ${role.name}`,
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.SUCCESS)
         .setTitle('🛡️ Role Created')
@@ -1009,7 +1102,20 @@ async function startBot() {
   client.on('roleDelete', async (role) => {
     try {
       if (!role.guild) return;
-      await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleDelete, 'roleDelete', `Role Deleted (${role.name})`, role.id);
+      await handleAntiNukeSecurityEvent({
+        guild: role.guild,
+        eventKey: 'roleDelete',
+        auditLogType: AuditLogEvent.RoleDelete,
+        targetId: role.id,
+        details: `Role deleted: ${role.name}`,
+        recoverySnapshot: {
+          name: role.name,
+          color: role.color,
+          hoist: Boolean(role.hoist),
+          mentionable: Boolean(role.mentionable),
+          permissions: role.permissions?.bitfield ?? 0n,
+        },
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Role Deleted')
@@ -1035,9 +1141,14 @@ async function startBot() {
         PermissionsBitField.Flags.MentionEveryone,
       ];
       const gained = dangerousFlags.some(f => !oldRole.permissions.has(f) && newRole.permissions.has(f));
-      if (gained) {
-        await handleAntiNukeEvent(newRole.guild, AuditLogEvent.RoleUpdate, 'dangerousPermGrant', `Dangerous Permissions Granted to Role (${newRole.name})`, newRole.id);
-      }
+      const isLinkedRole = Boolean(newRole.tags?.guildConnections);
+      await handleAntiNukeSecurityEvent({
+        guild: newRole.guild,
+        eventKey: isLinkedRole ? 'linkedRoleTamper' : 'roleUpdate',
+        auditLogType: AuditLogEvent.RoleUpdate,
+        targetId: newRole.id,
+        details: isLinkedRole ? `Linked role modified: ${newRole.name}` : `Role updated: ${newRole.name}`,
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.WARNING)
         .setTitle('🛠️ Role Updated')
@@ -1052,7 +1163,13 @@ async function startBot() {
   // ── Ban Add & Remove ──
   client.on('guildBanAdd', async (ban) => {
     try {
-      await handleAntiNukeEvent(ban.guild, AuditLogEvent.MemberBanAdd, 'memberBan', `Member Banned (${ban.user.tag || ban.user.id})`, ban.user.id);
+      await handleAntiNukeSecurityEvent({
+        guild: ban.guild,
+        eventKey: 'memberBan',
+        auditLogType: AuditLogEvent.MemberBanAdd,
+        targetId: ban.user.id,
+        details: `Member banned: ${ban.user.tag || ban.user.id}`,
+      }).catch(() => {});
       try {
         const { resolveAuditActorRobust } = require('./src/security/securityEngine');
         const { handleModerationAction, MOD_ACTION_KEYS } = require('./src/security/antiMod');
@@ -1072,6 +1189,13 @@ async function startBot() {
 
   client.on('guildBanRemove', async (ban) => {
     try {
+      await handleAntiNukeSecurityEvent({
+        guild: ban.guild,
+        eventKey: 'memberUnban',
+        auditLogType: AuditLogEvent.MemberBanRemove,
+        targetId: ban.user.id,
+        details: `Member unbanned: ${ban.user.tag || ban.user.id}`,
+      }).catch(() => {});
       try {
         const { resolveAuditActorRobust } = require('./src/security/securityEngine');
         const { handleModerationAction, MOD_ACTION_KEYS } = require('./src/security/antiMod');
@@ -1093,7 +1217,13 @@ async function startBot() {
   client.on('webhookUpdate', async (channel) => {
     try {
       if (!channel.guild) return;
-      await handleAntiNukeEvent(channel.guild, AuditLogEvent.WebhookCreate, 'webhookCreate', `Webhook Created/Updated in #${channel.name}`);
+      await handleAntiNukeSecurityEvent({
+        guild: channel.guild,
+        eventKey: 'webhookCreate',
+        auditLogType: AuditLogEvent.WebhookCreate,
+        targetId: channel.id,
+        details: `Webhook modified in #${channel.name}`,
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.WARNING)
         .setTitle('🔗 Webhook Modified')
@@ -1107,7 +1237,14 @@ async function startBot() {
 
   client.on('guildUpdate', async (oldGuild, newGuild) => {
     try {
-      await handleAntiNukeEvent(newGuild, AuditLogEvent.GuildUpdate, 'guildUpdate', 'Server Settings Modified');
+      await handleAntiNukeSecurityEvent({
+        guild: newGuild,
+        eventKey: 'guildUpdate',
+        auditLogType: AuditLogEvent.GuildUpdate,
+        targetId: newGuild.id,
+        details: `Server settings updated (${oldGuild.name} -> ${newGuild.name})`,
+        recoverySnapshot: { name: oldGuild.name },
+      }).catch(() => {});
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.WARNING)
         .setTitle('🏰 Server Settings Updated')
@@ -1117,6 +1254,35 @@ async function startBot() {
     } catch (err) {
       console.error(redactSecrets(`[guildUpdate Error]: ${err?.message || err}`));
     }
+  });
+
+  // ── Emoji & Sticker AntiNuke Protection (Timeout 86400s + Auto Recovery) ──
+  client.on('emojiDelete', async (emoji) => {
+    try {
+      if (!emoji.guild) return;
+      await handleAntiNukeSecurityEvent({
+        guild: emoji.guild,
+        eventKey: 'emojiDelete',
+        auditLogType: AuditLogEvent.EmojiDelete,
+        targetId: emoji.id,
+        details: `Emoji deleted: :${emoji.name}:`,
+        recoverySnapshot: { name: emoji.name, url: emoji.imageURL?.() || null },
+      }).catch(() => {});
+    } catch (_) {}
+  });
+
+  client.on('stickerDelete', async (sticker) => {
+    try {
+      if (!sticker.guild) return;
+      await handleAntiNukeSecurityEvent({
+        guild: sticker.guild,
+        eventKey: 'stickerDelete',
+        auditLogType: AuditLogEvent.StickerDelete,
+        targetId: sticker.id,
+        details: `Sticker deleted: ${sticker.name}`,
+        recoverySnapshot: { name: sticker.name, tags: sticker.tags, url: sticker.url || null },
+      }).catch(() => {});
+    } catch (_) {}
   });
 
   // ── Voice Activity Logs ──
@@ -1186,10 +1352,20 @@ async function startBot() {
     } catch (_) {}
   });
 
-  // ── Invite Event Tracking ──
+  // ── Invite Event Tracking & AntiNuke ──
   client.on('inviteCreate', async (inv) => {
     try {
       await cacheInvites(inv.guild);
+      if (inv.guild && (inv.targetApplication || inv.targetType || inv.flags?.bitfield)) {
+        await handleAntiNukeSecurityEvent({
+          guild: inv.guild,
+          eventKey: 'roleBearingInvite',
+          auditLogType: AuditLogEvent.InviteCreate,
+          executor: inv.inviter || null,
+          targetId: inv.channel?.id || null,
+          details: `Special/role-bearing invite created: ${inv.code}`,
+        }).catch(() => {});
+      }
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.SILVER)
         .setTitle('✉️ Invite Created')
@@ -1204,6 +1380,15 @@ async function startBot() {
   client.on('inviteDelete', async (inv) => {
     try {
       await cacheInvites(inv.guild);
+      if (inv.guild) {
+        await handleAntiNukeSecurityEvent({
+          guild: inv.guild,
+          eventKey: 'inviteDelete',
+          auditLogType: AuditLogEvent.InviteDelete,
+          targetId: inv.channel?.id || null,
+          details: `Invite deleted: ${inv.code}`,
+        }).catch(() => {});
+      }
       const embed = new EmbedBuilder()
         .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Invite Deleted')
@@ -1218,6 +1403,18 @@ async function startBot() {
   // ── Comprehensive Interaction Dispatcher ──
   client.on('interactionCreate', async (interaction) => {
     try {
+      // 0. Black Chrome AntiNuke & AutoMod Interactive Panels
+      if ((interaction.isButton() || interaction.isStringSelectMenu()) && typeof interaction.customId === 'string') {
+        if (interaction.customId.startsWith('an:')) {
+          await handleAntiNukeComponent(interaction);
+          return;
+        }
+        if (interaction.customId.startsWith('am:')) {
+          await handleAutoModComponent(interaction);
+          return;
+        }
+      }
+
       // 1. Music Button Handlers
       if (interaction.isButton()) {
         const id = interaction.customId;
@@ -1536,20 +1733,6 @@ async function startBot() {
           }
         }
 
-        // /panel toggle AutoMod
-        if (id === 'panel_toggle_automod') {
-          config.automod.enabled = !config.automod.enabled;
-          saveGuildConfig(guild.id, config);
-          return interaction.reply({ content: `🤖 AutoMod Engine is now **${config.automod.enabled ? '🟢 ENABLED' : '🔴 DISABLED'}**.`, ephemeral: true });
-        }
-
-        // /panel toggle Anti-Nuke
-        if (id === 'panel_toggle_antinuke') {
-          config.security.antiNuke = !config.security.antiNuke;
-          saveGuildConfig(guild.id, config);
-          return interaction.reply({ content: `🛡️ Anti-Nuke is now **${config.security.antiNuke ? '🟢 ENABLED' : '🔴 DISABLED'}**.`, ephemeral: true });
-        }
-
         // /panel lockdown toggle
         if (id === 'panel_lockdown') {
           if (!interaction.member?.permissions?.has(PermissionsBitField.Flags.Administrator) && !interaction.member?.permissions?.has(PermissionsBitField.Flags.ManageGuild)) {
@@ -1610,80 +1793,12 @@ async function startBot() {
           return interaction.reply({ content: `✅ Released **${result.released}** quarantined member(s). Failed: **${result.failed}**.`, ephemeral: true });
         }
 
-        // /panel automod diagnostic
-        if (id === 'panel_automod_diag') {
-          await interaction.deferReply({ ephemeral: true });
-          const { runAutoModDiagnostic } = require('./src/automod/autoModEngine');
-          const diag = await runAutoModDiagnostic(guild);
-          const summary = [
-            ...diag.checks.map(c => `✅ ${c}`),
-            ...diag.issues.map(i => `❌ ${i}`),
-          ].join('\n') || 'No data.';
-          return interaction.editReply({ content: `**🔍 AutoMod Diagnostic (${diag.activeRulesCount} active rules)**\n${summary}`, ephemeral: true });
-        }
-
-        // /panel edit filter rules — opens Modal
-        if (id === 'panel_edit_filters') {
-          const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder: ARB } = require('discord.js');
-          const am = config.automod || {};
-          const modal = new ModalBuilder()
-            .setCustomId('modal_edit_filters')
-            .setTitle('⚙️ AutoMod Filter Rules Editor');
-
-          modal.addComponents(
-            new ARB().addComponents(
-              new TextInputBuilder()
-                .setCustomId('input_spam_limit')
-                .setLabel('Spam Limit (messages per 5s)')
-                .setStyle(TextInputStyle.Short)
-                .setRequired(false)
-                .setValue(String(am.antiSpam?.maxMessages || 5))
-                .setPlaceholder('e.g. 5')
-            ),
-            new ARB().addComponents(
-              new TextInputBuilder()
-                .setCustomId('input_max_mentions')
-                .setLabel('Max Mentions Allowed Per Message')
-                .setStyle(TextInputStyle.Short)
-                .setRequired(false)
-                .setValue(String(am.antiMentionSpam?.maxMentions || 5))
-                .setPlaceholder('e.g. 5')
-            ),
-            new ARB().addComponents(
-              new TextInputBuilder()
-                .setCustomId('input_caps_threshold')
-                .setLabel('Caps Threshold (%)')
-                .setStyle(TextInputStyle.Short)
-                .setRequired(false)
-                .setValue(String(am.antiCaps?.maxPercentage || 70))
-                .setPlaceholder('e.g. 70')
-            ),
-            new ARB().addComponents(
-              new TextInputBuilder()
-                .setCustomId('input_blacklist_preview')
-                .setLabel('Blacklisted Words (comma-separated)')
-                .setStyle(TextInputStyle.Paragraph)
-                .setRequired(false)
-                .setValue((am.wordFilter?.words || []).slice(0, 10).join(', '))
-                .setPlaceholder('e.g. badword1, badword2, badword3')
-            ),
-          );
-          return interaction.showModal(modal);
-        }
-
         // /threat DEFCON buttons
         if (id.startsWith('threat_defcon_') || id.startsWith('panel_defcon_')) {
           const level = parseInt(id.replace('threat_defcon_', '').replace('panel_defcon_defcon_', '')) || 3;
           config.security.defcon = level;
           if (level === 1) {
             config.security.lockdown = true;
-            config.automod.altDetection = config.automod.altDetection || {};
-            config.automod.altDetection.enabled = true;
-          } else if (level === 2) {
-            config.security.lockdown = false;
-            config.automod.altDetection = config.automod.altDetection || {};
-            config.automod.altDetection.enabled = true;
-            config.automod.altDetection.minDays = 3;
           } else {
             config.security.lockdown = false;
           }
@@ -1704,9 +1819,7 @@ async function startBot() {
           const value = interaction.values[0]; // 'defcon_1', 'defcon_2', 'defcon_3'
           const level = parseInt(value.replace('defcon_', ''));
           config.security.defcon = level;
-          if (level === 1) { config.security.lockdown = true; }
-          else if (level === 2) { config.security.lockdown = false; config.automod.altDetection = { ...(config.automod.altDetection || {}), enabled: true, minDays: 3 }; }
-          else { config.security.lockdown = false; }
+          config.security.lockdown = (level === 1);
           saveGuildConfig(guild.id, config);
           const labels = { 1: '🔴 DEFCON 1 — Raid Underway', 2: '🟡 DEFCON 2 — High Alert', 3: '🟢 DEFCON 3 — Normal' };
           return interaction.reply({ content: `🚨 DEFCON level switched to **${labels[level]}**.`, ephemeral: true });
@@ -1747,38 +1860,6 @@ async function startBot() {
           );
 
           return interaction.update({ embeds: [catEmbed], components: [newSelectRow] });
-        }
-      }
-
-      // ── Modal Submit Handlers ──
-      if (interaction.isModalSubmit()) {
-        const id = interaction.customId;
-        const guild = interaction.guild;
-        if (!guild) return;
-        const config = getGuildConfig(guild.id, guild.name);
-
-        if (id === 'modal_edit_filters') {
-          const spamLimit = parseInt(interaction.fields.getTextInputValue('input_spam_limit')) || config.automod.antiSpam?.maxMessages || 5;
-          const maxMentions = parseInt(interaction.fields.getTextInputValue('input_max_mentions')) || config.automod.antiMentionSpam?.maxMentions || 5;
-          const capsThreshold = parseInt(interaction.fields.getTextInputValue('input_caps_threshold')) || config.automod.antiCaps?.maxPercentage || 70;
-          const blacklistRaw = interaction.fields.getTextInputValue('input_blacklist_preview') || '';
-          const newWords = blacklistRaw.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
-
-          config.automod.antiSpam = { ...(config.automod.antiSpam || {}), maxMessages: spamLimit };
-          config.automod.antiMentionSpam = { ...(config.automod.antiMentionSpam || {}), maxMentions };
-          config.automod.antiCaps = { ...(config.automod.antiCaps || {}), maxPercentage: capsThreshold };
-          if (newWords.length > 0) {
-            config.automod.wordFilter = { ...(config.automod.wordFilter || {}), words: newWords };
-          }
-          saveGuildConfig(guild.id, config);
-          return interaction.reply({
-            content: `✅ **AutoMod rules updated!**\n` +
-              `• Spam Limit: **${spamLimit} msgs/5s**\n` +
-              `• Max Mentions: **${maxMentions}**\n` +
-              `• Caps Threshold: **${capsThreshold}%**\n` +
-              `• Blacklisted Words: **${newWords.length > 0 ? newWords.length + ' words' : 'unchanged'}**`,
-            ephemeral: true,
-          });
         }
       }
 

@@ -202,20 +202,13 @@ function evaluateSecurityPosture(guild) {
     score += 5;
   }
 
-  // 6. Anti-Nuke Status (15 pts)
-  if (config.security?.antiNuke !== false) {
-    score += 15;
-    checks.push({ status: 'PASS', score: '+15', text: 'THOR APEX **Anti-Nuke Protection** is active' });
+  // 6. Lockdown & Panic Readiness (30 pts)
+  if (me.permissions.has(PermissionsBitField.Flags.ManageChannels) && me.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
+    score += 30;
+    checks.push({ status: 'PASS', score: '+30', text: 'THOR APEX **Lockdown & Panic Containment** permissions are ready' });
   } else {
-    checks.push({ status: 'FAIL', score: '+0/15', text: 'Anti-Nuke Protection is currently **DISABLED**' });
-  }
-
-  // 7. AutoMod Core Status (15 pts)
-  if (config.automod?.enabled !== false) {
-    score += 15;
-    checks.push({ status: 'PASS', score: '+15', text: 'THOR APEX **AutoMod Engine** is active' });
-  } else {
-    checks.push({ status: 'FAIL', score: '+0/15', text: 'AutoMod Engine is currently **DISABLED**' });
+    checks.push({ status: 'WARN', score: '+10/30', text: 'Missing ManageChannels or ManageRoles for full emergency containment' });
+    score += 10;
   }
 
   // Assign grade (Black Chrome semantic palette)
@@ -284,11 +277,8 @@ async function quickHarden(guild, actor) {
       changes.push('Default Notifications set to **Only @mentions**');
     }
 
-    // Ensure Anti-Nuke and AutoMod are enabled in config
-    if (config.security) config.security.antiNuke = true;
-    if (config.automod) config.automod.enabled = true;
     saveGuildConfig(guild.id, config);
-    changes.push('THOR APEX **Anti-Nuke** and **AutoMod** verified active');
+    changes.push('THOR APEX **Emergency Security Controls** verified');
 
     return { success: true, changes };
   } catch (err) {

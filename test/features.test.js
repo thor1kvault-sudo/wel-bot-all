@@ -9,8 +9,9 @@
  */
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 
-const { PHISHING_PATTERNS } = require('../src/automod/autoModEngine');
 const {
   quarantineMember, releaseMember, releaseAllQuarantine,
   getQuarantinedCount, isQuarantined,
@@ -49,8 +50,10 @@ test('F1.1: /panel renders interactive embed with 3 ActionRows (buttons + select
 
   const embed = responsePayload.embeds[0];
   assert.ok(embed.data.title.includes('THOR APEX'), 'Panel embed title must reference THOR APEX');
-  assert.ok(embed.data.description.includes('AutoMod'), 'Panel must show AutoMod status');
-  assert.ok(embed.data.description.includes('Anti-Nuke'), 'Panel must show Anti-Nuke status');
+  assert.ok(embed.data.description.includes('Lockdown'), 'Panel must show Lockdown status');
+  assert.ok(embed.data.description.includes('Panic Mode'), 'Panel must show Panic Mode status');
+  assert.strictEqual(embed.data.description.includes('AutoMod'), false, 'Panel must not show removed AutoMod status');
+  assert.strictEqual(embed.data.description.includes('Anti-Nuke'), false, 'Panel must not show removed Anti-Nuke status');
 });
 
 test('F1.2: /panel shows correct quarantine count in embed', async () => {
@@ -76,62 +79,12 @@ test('F1.2: /panel shows correct quarantine count in embed', async () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// FEATURE 2: Smart Anti-Phishing & Fake Nitro Scanner
+// FEATURE 2: Legacy AutoMod Removal Verification
 // ═══════════════════════════════════════════════════════════════════
 
-test('F2.1: PHISHING_PATTERNS detects "free nitro" fake links', () => {
-  const phishingMessages = [
-    'click here for free nitro → freenitro.gg/gift',
-    'get your discord nitro gift at discord-nitro-free.com',
-    'nitro.gift claim now!',
-    'claim your nitro at dlscord.gift/promo123',
-    'discorcl.gg/gift/abc123',
-    'steamcommuniity.com/gift',
-    'airdrop-discord.com/free',
-  ];
-
-  for (const msg of phishingMessages) {
-    const hit = PHISHING_PATTERNS.find(re => re.test(msg));
-    assert.ok(hit, `Must detect phishing in: "${msg}"`);
-  }
-});
-
-test('F2.2: PHISHING_PATTERNS does NOT flag legitimate Discord messages', () => {
-  const legit = [
-    'Check out this YouTube video: https://youtube.com/watch?v=test',
-    'Join the official server: https://discord.gg/official',
-    'Listening to Spotify now: https://spotify.com/track/abc',
-    'Discord is the best chat app, love it!',
-    'https://tenor.com/gif/laughing-cat',
-  ];
-
-  for (const msg of legit) {
-    // Only the typo-squatting patterns should fire, not legit URLs
-    const hit = PHISHING_PATTERNS.find(re => re.test(msg));
-    if (hit) {
-      // If it fires, it should NOT be because of legitimate domains
-      assert.fail(`False positive on legit message: "${msg}" (matched: ${hit})`);
-    }
-  }
-});
-
-test('F2.3: Zero-width character stripping catches cloaked phishing links', () => {
-  const cloaked = 'get\u200Bfree\u200Cnitro\u200Dfree-nitro.gg/gift'.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '');
-  const hit = PHISHING_PATTERNS.find(re => re.test(cloaked));
-  assert.ok(hit, 'Must detect phishing after zero-width character stripping');
-});
-
-test('F2.4: PHISHING_PATTERNS detects fake steam gift card scams', () => {
-  const scamMsgs = [
-    'Win a steam gift card at steamcoimunity.com',
-    'Free steam gift-card: https://stearncommunity.com/free',
-    'Get nitro via steamcommuniity.com/?ref=discord',
-  ];
-
-  for (const msg of scamMsgs) {
-    const hit = PHISHING_PATTERNS.find(re => re.test(msg));
-    assert.ok(hit, `Must detect steam scam in: "${msg}"`);
-  }
+test('F2.1: Legacy autoModEngine.js and PHISHING_PATTERNS were intentionally removed in Phase 1', () => {
+  const autoModPath = path.join(__dirname, '..', 'src', 'automod', 'autoModEngine.js');
+  assert.strictEqual(fs.existsSync(autoModPath), false, 'Legacy autoModEngine.js must remain removed');
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -195,34 +148,16 @@ test('F3.2: /threat current status reflects saved DEFCON level', async () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// FEATURE 4: Native Modal Settings Editor (via /panel button)
+// FEATURE 4: Legacy AutoMod Filter Modal Removal Verification
 // ═══════════════════════════════════════════════════════════════════
 
-test('F4.1: Modal submit updates automod filter thresholds correctly', () => {
-  const guildId = 'guild_modal_test';
-  const config = getGuildConfig(guildId, 'Modal Test Guild');
-
-  // Simulate modal submission — directly apply the same logic as the modal handler
-  const spamLimit = 8;
-  const maxMentions = 3;
-  const capsThreshold = 80;
-  const newWords = ['testbad', 'anotherbad'];
-
-  config.automod.antiSpam = { ...(config.automod.antiSpam || {}), maxMessages: spamLimit };
-  config.automod.antiMentionSpam = { ...(config.automod.antiMentionSpam || {}), maxMentions };
-  config.automod.antiCaps = { ...(config.automod.antiCaps || {}), maxPercentage: capsThreshold };
-  config.automod.wordFilter = { ...(config.automod.wordFilter || {}), words: newWords };
-  saveGuildConfig(guildId, config);
-
-  // Verify persisted
-  const savedConfig = getGuildConfig(guildId, 'Modal Test Guild');
-  assert.strictEqual(savedConfig.automod.antiSpam.maxMessages, 8, 'Spam limit must persist as 8');
-  assert.strictEqual(savedConfig.automod.antiMentionSpam.maxMentions, 3, 'Max mentions must persist as 3');
-  assert.strictEqual(savedConfig.automod.antiCaps.maxPercentage, 80, 'Caps threshold must persist as 80');
-  assert.deepStrictEqual(savedConfig.automod.wordFilter.words, ['testbad', 'anotherbad'], 'Word filter must persist updated words');
+test('F4.1: Legacy modal_edit_filters handler is intentionally removed from index.js', () => {
+  const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+  assert.strictEqual(indexSrc.includes('modal_edit_filters'), false, 'Legacy modal_edit_filters must be removed');
+  assert.strictEqual(indexSrc.includes('panel_edit_filters'), false, 'Legacy panel_edit_filters must be removed');
 });
 
-test('F4.2: Modal word list parsing handles trailing spaces and commas', () => {
+test('F4.2: Word list parsing utility logic handles trailing spaces and commas cleanly', () => {
   const raw = '  badword1 , badword2,   , badword3  ';
   const parsed = raw.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
   assert.deepStrictEqual(parsed, ['badword1', 'badword2', 'badword3'], 'Must clean trailing spaces and empty tokens');
@@ -622,290 +557,14 @@ test('F6.6: buildWelcomeMessage incorporates custom configured bannerUrl in welc
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// FEATURE 7: AutoMod Custom Punishment System
+// FEATURE 7 & 8: New 19-Module AutoMod Command Registration Verification
 // ═══════════════════════════════════════════════════════════════════
 
-test('F7.1: /automod punishment updates antiSpam action and timeoutSec', async () => {
-  const guildId = 'guild_punish_test_1';
-  let responsePayload = null;
-
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Punish Test Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'punishment',
-      getString: (name) => {
-        if (name === 'rule') return 'antiSpam';
-        if (name === 'action') return 'timeout';
-        if (name === 'timeout_duration') return '10m';
-        return null;
-      },
-    },
-    replied: false,
-    deferred: false,
-    reply: async (payload) => {
-      responsePayload = payload;
-      interaction.replied = true;
-    },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const cfg = getGuildConfig(guildId);
-  assert.strictEqual(cfg.automod.antiSpam.action, 'timeout');
-  assert.strictEqual(cfg.automod.antiSpam.timeoutSec, 600); // 10m = 600s
-  assert.ok(responsePayload?.embeds?.length > 0, 'Must reply with confirmation embed');
-  assert.ok(responsePayload.embeds[0].data.description.includes('600 seconds'));
-});
-
-test('F7.2: /automod punishment updates wordFilter action to kick', async () => {
-  const guildId = 'guild_punish_test_2';
-  let responsePayload = null;
-
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Punish Test Guild 2' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'punishment',
-      getString: (name) => {
-        if (name === 'rule') return 'wordFilter';
-        if (name === 'action') return 'kick';
-        return null;
-      },
-    },
-    replied: false,
-    deferred: false,
-    reply: async (payload) => {
-      responsePayload = payload;
-      interaction.replied = true;
-    },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const cfg = getGuildConfig(guildId);
-  assert.strictEqual(cfg.automod.wordFilter.action, 'kick');
-  assert.ok(responsePayload?.embeds?.length > 0);
-  assert.ok(responsePayload.embeds[0].data.description.includes('Kick'));
-});
-
-test('F7.3: /automod punishment rule:all bulk-updates all message filters', async () => {
-  const guildId = 'guild_punish_test_3';
-
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Punish Test Guild 3' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'punishment',
-      getString: (name) => {
-        if (name === 'rule') return 'all';
-        if (name === 'action') return 'warn';
-        return null;
-      },
-    },
-    replied: false,
-    deferred: false,
-    reply: async () => { interaction.replied = true; },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const cfg = getGuildConfig(guildId);
-  assert.strictEqual(cfg.automod.antiSpam.action, 'warn');
-  assert.strictEqual(cfg.automod.antiDuplicate.action, 'warn');
-  assert.strictEqual(cfg.automod.antiMentionSpam.action, 'warn');
-  assert.strictEqual(cfg.automod.antiEveryone.action, 'warn');
-  assert.strictEqual(cfg.automod.antiInvites.action, 'warn');
-  assert.strictEqual(cfg.automod.wordFilter.action, 'warn');
-});
-
-test('F7.5: /automod status reflects customized punishments in output embed', async () => {
-  const guildId = 'guild_punish_test_5';
-  const cfg = getGuildConfig(guildId);
-  cfg.automod.antiSpam.action = 'ban';
-  cfg.automod.wordFilter.action = 'warn';
-  saveGuildConfig(guildId, cfg);
-
-  let responsePayload = null;
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Status Check Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'status',
-    },
-    replied: false,
-    deferred: false,
-    reply: async (payload) => {
-      responsePayload = payload;
-      interaction.replied = true;
-    },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  assert.ok(responsePayload?.embeds?.length > 0);
-  const desc = responsePayload.embeds[0].data.description;
-  assert.ok(desc.includes('`ban`'), 'Status embed must show custom ban action');
-  assert.ok(desc.includes('`warn`'), 'Status embed must show custom warn action');
-});
-
-// ═══════════════════════════════════════════════════════════════════
-// FEATURE 8: AutoMod Enable All / Select All Management
-// ═══════════════════════════════════════════════════════════════════
-
-test('F8.1: /automod enable with rule:all enables master engine and all 12 filters', async () => {
-  const guildId = 'guild_enable_all_1';
-  const cfg = getGuildConfig(guildId);
-  cfg.automod.enabled = false;
-  cfg.automod.antiSpam.enabled = false;
-  cfg.automod.antiInvites.enabled = false;
-  saveGuildConfig(guildId, cfg);
-
-  let responseText = null;
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Enable All Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'enable',
-      getString: (name) => name === 'rule' ? 'all' : null,
-    },
-    replied: false,
-    deferred: false,
-    reply: async (payload) => {
-      responseText = typeof payload === 'string' ? payload : payload.content;
-      interaction.replied = true;
-    },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const updatedCfg = getGuildConfig(guildId);
-  assert.strictEqual(updatedCfg.automod.enabled, true);
-  assert.strictEqual(updatedCfg.automod.antiSpam.enabled, true);
-  assert.strictEqual(updatedCfg.automod.antiInvites.enabled, true);
-  assert.strictEqual(updatedCfg.automod.wordFilter.enabled, true);
-  assert.ok(responseText.includes('ALL 12 Detection Rules ENABLED'));
-});
-
-test('F8.2: /automod disable with rule:all disables master engine and all 12 filters', async () => {
-  const guildId = 'guild_disable_all_1';
-
-  let responseText = null;
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Disable All Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'disable',
-      getString: (name) => name === 'rule' ? 'all' : null,
-    },
-    replied: false,
-    deferred: false,
-    reply: async (payload) => {
-      responseText = typeof payload === 'string' ? payload : payload.content;
-      interaction.replied = true;
-    },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const updatedCfg = getGuildConfig(guildId);
-  assert.strictEqual(updatedCfg.automod.enabled, false);
-  assert.strictEqual(updatedCfg.automod.antiSpam.enabled, false);
-  assert.strictEqual(updatedCfg.automod.antiInvites.enabled, false);
-  assert.ok(responseText.includes('ALL Rules DISABLED'));
-});
-
-test('F8.3: /automod enableall subcommand enables all rules', async () => {
-  const guildId = 'guild_enableall_sub';
-  const cfg = getGuildConfig(guildId);
-  cfg.automod.antiCaps.enabled = false;
-  saveGuildConfig(guildId, cfg);
-
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'EnableAll Sub Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'enableall',
-      getString: () => null,
-    },
-    replied: false,
-    deferred: false,
-    reply: async () => { interaction.replied = true; },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const updatedCfg = getGuildConfig(guildId);
-  assert.strictEqual(updatedCfg.automod.enabled, true);
-  assert.strictEqual(updatedCfg.automod.antiCaps.enabled, true);
-});
-
-test('F8.4: /automod disableall subcommand disables all rules', async () => {
-  const guildId = 'guild_disableall_sub';
-
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'DisableAll Sub Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'disableall',
-      getString: () => null,
-    },
-    replied: false,
-    deferred: false,
-    reply: async () => { interaction.replied = true; },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const updatedCfg = getGuildConfig(guildId);
-  assert.strictEqual(updatedCfg.automod.enabled, false);
-  assert.strictEqual(updatedCfg.automod.antiSpam.enabled, false);
-});
-
-test('F8.5: /automod punishment with action:enable enables selected rules', async () => {
-  const guildId = 'guild_punish_enable';
-  const cfg = getGuildConfig(guildId);
-  cfg.automod.antiLinks.enabled = false;
-  saveGuildConfig(guildId, cfg);
-
-  const interaction = {
-    commandName: 'automod',
-    guild: { id: guildId, name: 'Punish Enable Guild' },
-    member: { id: 'admin_1', permissions: { has: () => true } },
-    user: { id: 'admin_1', tag: 'Admin#0001' },
-    options: {
-      getSubcommand: () => 'punishment',
-      getString: (name) => {
-        if (name === 'rule') return 'antiLinks';
-        if (name === 'action') return 'enable';
-        return null;
-      },
-    },
-    replied: false,
-    deferred: false,
-    reply: async () => { interaction.replied = true; },
-  };
-
-  await dispatchCommand(interaction, {});
-
-  const updatedCfg = getGuildConfig(guildId);
-  assert.strictEqual(updatedCfg.automod.antiLinks.enabled, true);
+test('F7.1: New /automod and /antinuke commands are registered in canonical registry', () => {
+  const { buildApplicationCommands } = require('../src/commands/commandRegistry');
+  const names = buildApplicationCommands().map(c => (typeof c.toJSON === 'function' ? c.toJSON().name : c.name));
+  assert.strictEqual(names.includes('automod'), true, '/automod must be registered');
+  assert.strictEqual(names.includes('antinuke'), true, '/antinuke must be registered');
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1075,7 +734,7 @@ test('F9.6: /clone export & import clones server settings safely', async () => {
   const g2 = 'guild_target_clone';
 
   const cfg1 = getGuildConfig(g1);
-  cfg1.automod.antiCaps.maxPercentage = 42;
+  cfg1.welcome.embedColor = '#C0C0C0';
   saveGuildConfig(g1, cfg1);
 
   let exportMsg = '';
@@ -1110,7 +769,7 @@ test('F9.6: /clone export & import clones server settings safely', async () => {
 
   await dispatchCommand(importInteraction, {});
   const cfg2 = getGuildConfig(g2);
-  assert.strictEqual(cfg2.automod.antiCaps.maxPercentage, 42, 'Cloned setting must match source');
+  assert.strictEqual(cfg2.welcome.embedColor, '#C0C0C0', 'Cloned setting must match source');
 });
 
 test('F9.7: /appeal submit records pending appeal', async () => {

@@ -43,30 +43,6 @@ function buildApplicationCommands() {
           { name: '🔓 Lift Panic & Restore Permissions', value: 'lift' },
           { name: '📊 View Panic Status', value: 'status' }
         )))
-      // Anti-nuke subcommand group
-      .addSubcommandGroup(g => g.setName('antinuke').setDescription('High-speed anti-nuke protection')
-        .addSubcommand(s => s.setName('status').setDescription('View anti-nuke protection status, limits and active thresholds'))
-        .addSubcommand(s => s.setName('configure').setDescription('Configure anti-nuke thresholds, actions, and time windows')
-          .addStringOption(o => o.setName('toggle').setDescription('Enable or disable anti-nuke').setRequired(false).addChoices(
-            { name: 'Enable', value: 'enable' },
-            { name: 'Disable', value: 'disable' }
-          ))
-          .addStringOption(o => o.setName('action').setDescription('Enforcement action').setRequired(false).addChoices(
-            { name: 'Strip Roles & Instant Ban (Recommended)', value: 'strip_and_ban' },
-            { name: 'Strip Dangerous Roles Only (Safe)', value: 'strip_roles' },
-            { name: 'Instant Ban Only', value: 'ban' },
-            { name: 'Instant Kick', value: 'kick' },
-            { name: 'Quarantine Only', value: 'quarantine' },
-            { name: 'Alert Only (No Punishment)', value: 'alert' }
-          ))
-          .addIntegerOption(o => o.setName('channel_delete_limit').setDescription('Max channel deletions allowed in window').setRequired(false).setMinValue(1).setMaxValue(20))
-          .addIntegerOption(o => o.setName('channel_create_limit').setDescription('Max channel creations allowed in window').setRequired(false).setMinValue(1).setMaxValue(20))
-          .addIntegerOption(o => o.setName('role_delete_limit').setDescription('Max role deletions allowed in window').setRequired(false).setMinValue(1).setMaxValue(20))
-          .addIntegerOption(o => o.setName('role_create_limit').setDescription('Max role creations allowed in window').setRequired(false).setMinValue(1).setMaxValue(20))
-          .addIntegerOption(o => o.setName('ban_limit').setDescription('Max member bans allowed in window').setRequired(false).setMinValue(1).setMaxValue(20))
-          .addIntegerOption(o => o.setName('kick_limit').setDescription('Max member kicks allowed in window').setRequired(false).setMinValue(1).setMaxValue(20))
-          .addIntegerOption(o => o.setName('window_seconds').setDescription('Rolling window in seconds (default: 15s)').setRequired(false).setMinValue(3).setMaxValue(120)))
-        .addSubcommand(s => s.setName('test').setDescription('Simulate an anti-nuke event and measure pipeline reaction time')))
       // Anti-moderator abuse subcommand group (user requested /security antomod)
       .addSubcommandGroup(g => g.setName('antomod').setDescription('Anti-moderator abuse protection')
         .addSubcommand(s => s.setName('status').setDescription('View anti-moderator abuse status and velocity thresholds'))
@@ -142,94 +118,86 @@ function buildApplicationCommands() {
         .addSubcommand(s => s.setName('reset').setDescription('Reset all security configuration back to safe factory defaults')
           .addBooleanOption(o => o.setName('confirm').setDescription('Confirm reset to factory security defaults').setRequired(true)))),
     
-    // ── AUTOMOD ──,
 
+    // ── LOGGING ──,
+
+    // ── ANTINUKE (BLACK CHROME 22-MODULE SUITE) ──
+    new SlashCommandBuilder()
+      .setName('antinuke')
+      .setDescription('THOR APEX AntiNuke 22-module protection and auto recovery')
+      .setDefaultMemberPermissions(PermissionsBitField.Flags.Administrator)
+      .addSubcommand(s => s.setName('enable').setDescription('Open interactive Black Chrome AntiNuke Enable Panel'))
+      .addSubcommand(s => s.setName('disable').setDescription('Open interactive AntiNuke Disable Panel'))
+      .addSubcommand(s => s.setName('status').setDescription('View AntiNuke protection status, modules and recent incidents'))
+      .addSubcommand(s => s.setName('whitelist').setDescription('Manage trusted users and bots exempt from AntiNuke')
+        .addStringOption(o => o.setName('action').setDescription('Whitelist action').setRequired(false).addChoices(
+          { name: 'View Whitelist Panel', value: 'list' },
+          { name: 'Add User', value: 'add_user' },
+          { name: 'Add Bot', value: 'add_bot' },
+          { name: 'Remove User', value: 'remove_user' },
+          { name: 'Remove Bot', value: 'remove_bot' }
+        ))
+        .addUserOption(o => o.setName('target').setDescription('Target user or bot').setRequired(false))),
+
+    // ── AUTOMOD (BLACK CHROME 19-MODULE SUITE) ──
     new SlashCommandBuilder()
       .setName('automod')
-      .setDescription('Manage AutoMod system and filters')
-      .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
-      .addSubcommand(s => s.setName('enable').setDescription('Enable AutoMod engine or a specific rule')
-        .addStringOption(o => o.setName('rule').setDescription('Select specific rule or select all').setRequired(false).addChoices(
-          { name: '✨ Select All / Enable All Rules', value: 'all' },
-          { name: 'Anti-Spam (Message Flood)', value: 'antiSpam' },
-          { name: 'Duplicate Messages', value: 'antiDuplicate' },
-          { name: 'Mention Spam', value: 'antiMentionSpam' },
-          { name: 'Unauthorized @everyone / @here', value: 'antiEveryone' },
-          { name: 'Discord Invite Links', value: 'antiInvites' },
-          { name: 'External / Suspicious Links', value: 'antiLinks' },
-          { name: 'NSFW / Adult Links', value: 'antiNsfwLinks' },
-          { name: 'Word Blacklist', value: 'wordFilter' },
-          { name: 'Caps Lock Filter', value: 'antiCaps' },
-          { name: 'Emoji Spam', value: 'antiEmojiSpam' },
-          { name: 'Alt Account Detection', value: 'altDetection' },
-          { name: 'Anti-Raid Join Flood', value: 'antiRaid' },
-        )))
-      .addSubcommand(s => s.setName('disable').setDescription('Disable AutoMod engine or a specific rule')
-        .addStringOption(o => o.setName('rule').setDescription('Select specific rule or select all').setRequired(false).addChoices(
-          { name: '⚠️ Select All / Disable All Rules', value: 'all' },
-          { name: 'Anti-Spam (Message Flood)', value: 'antiSpam' },
-          { name: 'Duplicate Messages', value: 'antiDuplicate' },
-          { name: 'Mention Spam', value: 'antiMentionSpam' },
-          { name: 'Unauthorized @everyone / @here', value: 'antiEveryone' },
-          { name: 'Discord Invite Links', value: 'antiInvites' },
-          { name: 'External / Suspicious Links', value: 'antiLinks' },
-          { name: 'NSFW / Adult Links', value: 'antiNsfwLinks' },
-          { name: 'Word Blacklist', value: 'wordFilter' },
-          { name: 'Caps Lock Filter', value: 'antiCaps' },
-          { name: 'Emoji Spam', value: 'antiEmojiSpam' },
-          { name: 'Alt Account Detection', value: 'altDetection' },
-          { name: 'Anti-Raid Join Flood', value: 'antiRaid' },
-        )))
-      .addSubcommand(s => s.setName('enableall').setDescription('Enable all AutoMod rules at once'))
-      .addSubcommand(s => s.setName('disableall').setDescription('Disable all AutoMod rules at once'))
-      .addSubcommand(s => s.setName('status').setDescription('View AutoMod active rules'))
-      .addSubcommand(s => s.setName('config').setDescription('Interactive AutoMod dashboard'))
-      .addSubcommand(s => s.setName('whitelist').setDescription('Manage AutoMod exemptions')
-        .addStringOption(o => o.setName('action').setDescription('Action').setRequired(true).addChoices(
-          { name: 'Add to whitelist', value: 'add' },
-          { name: 'Remove from whitelist', value: 'remove' },
-          { name: 'List whitelisted', value: 'list' }
+      .setDescription('THOR APEX AutoMod 19-module real-time defense system')
+      .setDefaultMemberPermissions(PermissionsBitField.Flags.Administrator)
+      .addSubcommand(s => s.setName('enable').setDescription('Open interactive Black Chrome AutoMod Enable Panel'))
+      .addSubcommand(s => s.setName('disable').setDescription('Open interactive AutoMod Disable Panel'))
+      .addSubcommand(s => s.setName('status').setDescription('View AutoMod status, active modules, ignores and incidents'))
+      .addSubcommand(s => s.setName('whitelist').setDescription('Manage trusted users and bots exempt from AutoMod')
+        .addStringOption(o => o.setName('action').setDescription('Whitelist action').setRequired(false).addChoices(
+          { name: 'View Whitelist Panel', value: 'list' },
+          { name: 'Add User', value: 'add_user' },
+          { name: 'Add Bot', value: 'add_bot' },
+          { name: 'Remove User', value: 'remove_user' },
+          { name: 'Remove Bot', value: 'remove_bot' }
         ))
-        .addUserOption(o => o.setName('user').setDescription('User').setRequired(false))
-        .addRoleOption(o => o.setName('role').setDescription('Role').setRequired(false))
-        .addChannelOption(o => o.setName('channel').setDescription('Channel to ignore').setRequired(false)))
-      .addSubcommand(s => s.setName('blacklist').setDescription('Manage word blacklist')
-        .addStringOption(o => o.setName('action').setDescription('Action').setRequired(true).addChoices(
-          { name: 'Add word', value: 'add' },
-          { name: 'Remove word', value: 'remove' },
-          { name: 'List words', value: 'list' }
+        .addUserOption(o => o.setName('target').setDescription('Target user or bot').setRequired(false)))
+      .addSubcommand(s => s.setName('punishment').setDescription('Configure AutoMod punishment and timeout duration per module')
+        .addStringOption(o => o.setName('module').setDescription('AutoMod module key').setRequired(false).addChoices(
+          { name: 'Anti Spam', value: 'antiSpam' },
+          { name: 'Anti Caps', value: 'antiCaps' },
+          { name: 'Anti Link', value: 'antiLink' },
+          { name: 'Anti Invites', value: 'antiInvites' },
+          { name: 'Anti Mass Mention', value: 'antiMassMention' },
+          { name: 'Anti Server Mention', value: 'antiServerMention' },
+          { name: 'Anti Emoji Spam', value: 'antiEmojiSpam' },
+          { name: 'Anti NSFW Link', value: 'antiNsfwLink' },
+          { name: 'Anti Duplicate Message', value: 'antiDuplicateMessage' },
+          { name: 'Anti URL Shortener', value: 'antiUrlShortener' },
+          { name: 'Anti Fake Nitro Links', value: 'antiFakeNitroLinks' },
+          { name: 'Anti Obfuscated Links', value: 'antiObfuscatedLinks' },
+          { name: 'Anti Executable Attachments', value: 'antiExecutableAttachments' },
+          { name: 'Anti Attachment Flood', value: 'antiAttachmentFlood' },
+          { name: 'Anti Credential Phishing', value: 'antiCredentialPhishing' },
+          { name: 'Anti Scam Giveaways', value: 'antiScamGiveaways' },
+          { name: 'Anti Repeated Lines', value: 'antiRepeatedLines' },
+          { name: 'Anti Cross-Channel Spam', value: 'antiCrossChannelSpam' },
+          { name: 'Anti Image Scam', value: 'antiImageScam' }
         ))
-        .addStringOption(o => o.setName('word').setDescription('Word to add/remove').setRequired(false)))
-      .addSubcommand(s => s.setName('test').setDescription('Test AutoMod filter evaluation'))
-      .addSubcommand(s => s.setName('punishment').setDescription('Customize punishment action for AutoMod rules')
-        .addStringOption(o => o.setName('rule').setDescription('AutoMod rule to configure').setRequired(true).addChoices(
-          { name: 'Anti-Spam (Message Flood)', value: 'antiSpam' },
-          { name: 'Duplicate Messages', value: 'antiDuplicate' },
-          { name: 'Mention Spam', value: 'antiMentionSpam' },
-          { name: 'Unauthorized @everyone / @here', value: 'antiEveryone' },
-          { name: 'Discord Invite Links', value: 'antiInvites' },
-          { name: 'External / Suspicious Links', value: 'antiLinks' },
-          { name: 'NSFW / Adult Links', value: 'antiNsfwLinks' },
-          { name: 'Word Blacklist', value: 'wordFilter' },
-          { name: 'Caps Lock Filter', value: 'antiCaps' },
-          { name: 'Emoji Spam', value: 'antiEmojiSpam' },
-          { name: 'Alt Account Detection', value: 'altDetection' },
-          { name: 'Anti-Raid Join Flood', value: 'antiRaid' },
-          { name: '✨ Select All / Enable All Rules (Bulk Update)', value: 'all' },
+        .addStringOption(o => o.setName('action').setDescription('Punishment action').setRequired(false).addChoices(
+          { name: 'Warning', value: 'warn' },
+          { name: 'Delete Message', value: 'delete' },
+          { name: 'Timeout', value: 'timeout' },
+          { name: 'Kick', value: 'kick' },
+          { name: 'Ban', value: 'ban' },
+          { name: 'Timeout + Delete Message', value: 'timeout_delete' }
         ))
-        .addStringOption(o => o.setName('action').setDescription('Punishment action to apply').setRequired(true).addChoices(
-          { name: '🗑️ Delete Message Only', value: 'delete' },
-          { name: '⚠️ Delete + Issue Warning Strike', value: 'warn' },
-          { name: '⏳ Delete + Timeout User', value: 'timeout' },
-          { name: '👢 Delete + Kick User', value: 'kick' },
-          { name: '🔨 Delete + Ban User', value: 'ban' },
-          { name: '📝 Log Only (No Punishment)', value: 'log' },
-          { name: '🟢 Enable Rule(s)', value: 'enable' },
-          { name: '🔴 Disable Rule(s)', value: 'disable' },
-        ))
-        .addStringOption(o => o.setName('timeout_duration').setDescription('Timeout duration if action is timeout (e.g. 60s, 5m, 10m, 1h)').setRequired(false))),
-    
-    // ── LOGGING ──,
+        .addIntegerOption(o => o.setName('timeout_seconds').setDescription('Timeout duration in seconds (10 - 2419200)').setRequired(false).setMinValue(10).setMaxValue(2419200)))
+      .addSubcommandGroup(g => g.setName('ignore').setDescription('Ignore channels or roles from AutoMod')
+        .addSubcommand(s => s.setName('channel').setDescription('Ignore a channel from AutoMod')
+          .addChannelOption(o => o.setName('target').setDescription('Channel to ignore').setRequired(true)))
+        .addSubcommand(s => s.setName('role').setDescription('Ignore a role from AutoMod')
+          .addRoleOption(o => o.setName('target').setDescription('Role to ignore').setRequired(true)))
+        .addSubcommand(s => s.setName('reset').setDescription('Reset all AutoMod ignored channels and roles')))
+      .addSubcommandGroup(g => g.setName('unignore').setDescription('Remove AutoMod channel or role ignore exemptions')
+        .addSubcommand(s => s.setName('channel').setDescription('Remove channel from AutoMod ignore list')
+          .addChannelOption(o => o.setName('target').setDescription('Channel to unignore').setRequired(true)))
+        .addSubcommand(s => s.setName('role').setDescription('Remove role from AutoMod ignore list')
+          .addRoleOption(o => o.setName('target').setDescription('Role to unignore').setRequired(true)))),
 
     new SlashCommandBuilder()
       .setName('warn')
@@ -341,33 +309,8 @@ function buildApplicationCommands() {
     // ── SECURITY COMMAND SYSTEM (CANONICAL ARCHITECTURE) ──,
 
     new SlashCommandBuilder()
-      .setName('antispam')
-      .setDescription('Toggle anti-spam filter')
-      .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
-      .addStringOption(o => o.setName('toggle').setDescription('on or off').setRequired(true).addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' })),
-
-    new SlashCommandBuilder()
-      .setName('antilink')
-      .setDescription('Toggle anti-link filter')
-      .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
-      .addStringOption(o => o.setName('toggle').setDescription('on or off').setRequired(true).addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' })),
-
-    new SlashCommandBuilder()
       .setName('antiraid')
       .setDescription('Toggle anti-raid filter')
-      .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
-      .addStringOption(o => o.setName('toggle').setDescription('on or off').setRequired(true).addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' })),
-
-    new SlashCommandBuilder()
-      .setName('altdetection')
-      .setDescription('Toggle alt account detection')
-      .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
-      .addStringOption(o => o.setName('toggle').setDescription('on or off').setRequired(true).addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' }))
-      .addIntegerOption(o => o.setName('mindays').setDescription('Minimum account age in days').setRequired(false)),
-
-    new SlashCommandBuilder()
-      .setName('wordfilter')
-      .setDescription('Toggle word filter')
       .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
       .addStringOption(o => o.setName('toggle').setDescription('on or off').setRequired(true).addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' })),
 
@@ -376,22 +319,6 @@ function buildApplicationCommands() {
       .setDescription('Toggle server-wide lockdown')
       .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
       .addStringOption(o => o.setName('toggle').setDescription('on or off').setRequired(true).addChoices({ name: 'on', value: 'on' }, { name: 'off', value: 'off' })),
-
-    new SlashCommandBuilder()
-      .setName('whitelist')
-      .setDescription('Interactive Whitelist management for Anti-Nuke & Security')
-      .setDefaultMemberPermissions(PermissionsBitField.Flags.ManageGuild)
-      .addStringOption(o => o.setName('action').setDescription('Action').setRequired(true).addChoices(
-        { name: 'remove (user or role)', value: 'remove' },
-        { name: 'add (user or role)', value: 'add' },
-        { name: 'manage (interactive panel)', value: 'manage' },
-        { name: 'list whitelisted', value: 'list' },
-        { name: 'clear all', value: 'clear' }
-      ))
-      .addUserOption(o => o.setName('user').setDescription('User').setRequired(false))
-      .addRoleOption(o => o.setName('role').setDescription('Role').setRequired(false)),
-    
-    // ── INVITES & MUSIC ──,
 
     new SlashCommandBuilder()
       .setName('threat')

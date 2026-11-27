@@ -17,7 +17,8 @@ test('AUDIT-1: Zero duplicate top-level application commands in registry', () =>
   }
   const duplicates = Object.entries(counts).filter(([, c]) => c > 1);
   assert.equal(duplicates.length, 0, `Duplicate top-level commands found: ${JSON.stringify(duplicates)}`);
-  assert.equal(commands.length, 100, 'Must have exactly 100 commands to meet Discord global limit');
+  assert.equal(commands.length, 96, 'Must have 96 commands (94 base + /antinuke + /automod)');
+  assert.ok(commands.length <= 100, 'Must remain within Discord 100-command global limit');
 });
 
 test('AUDIT-2: Registry-to-handler consistency — every command has an active handler in dispatcher', () => {

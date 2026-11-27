@@ -11,9 +11,9 @@ const {
 } = require('../src/config/guildConfig');
 
 const {
-  isTrustedUser,
-  recordAndCheckThreshold
-} = require('../src/security/antiNuke');
+  isImmuneUser: isTrustedUser,
+  checkThreshold: recordAndCheckThreshold
+} = require('../src/security/securityEngine');
 
 const {
   applyPlaceholders,

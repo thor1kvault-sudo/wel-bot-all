@@ -87,8 +87,8 @@ test('SG-3: /security maintains all canonical subcommands and groups (lockdown &
   assert.ok(subNames.includes('audit'), '/security must include audit subcommand');
   assert.ok(subNames.includes('test'), '/security must include test subcommand');
 
-  // Subcommand groups
-  assert.ok(subNames.includes('antinuke'), '/security must include antinuke group');
+  // Subcommand groups (old antinuke group intentionally removed in Phase 1)
+  assert.strictEqual(subNames.includes('antinuke'), false, '/security must not include removed antinuke group');
   assert.ok(subNames.includes('antimod'), '/security must include antimod group');
   assert.ok(subNames.includes('antiraid'), '/security must include antiraid group');
   assert.ok(subNames.includes('trust'), '/security must include trust group');

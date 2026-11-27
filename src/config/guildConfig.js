@@ -47,55 +47,12 @@ function getDefaultGuildConfig(guildId, guildName = 'Server') {
       useEmbed: true,
     },
     security: {
-      antiNuke: true,
       action: 'strip_and_ban', // 'alert' | 'quarantine' | 'kick' | 'ban' | 'strip_and_ban'
-      thresholds: {
-        channelDelete: { limit: 2, windowMs: 15000 },
-        channelCreate: { limit: 4, windowMs: 15000 },
-        channelUpdate: { limit: 4, windowMs: 15000 },
-        roleDelete: { limit: 2, windowMs: 15000 },
-        roleCreate: { limit: 4, windowMs: 15000 },
-        roleUpdate: { limit: 3, windowMs: 15000 },
-        memberBan: { limit: 3, windowMs: 15000 },
-        memberKick: { limit: 3, windowMs: 15000 },
-        webhookCreate: { limit: 2, windowMs: 15000 },
-        webhookDelete: { limit: 2, windowMs: 15000 },
-        webhookUpdate: { limit: 3, windowMs: 15000 },
-        botAdd: { limit: 1, windowMs: 15000 },
-        guildUpdate: { limit: 2, windowMs: 20000 },
-        dangerousPermGrant: { limit: 1, windowMs: 10000 },
-      },
       trustedUsers: [],
       trustedRoles: [],
       protectedRoles: [],
       lockdown: false,
       emergencyQuarantine: false,
-    },
-    automod: {
-      enabled: true,
-      antiSpam: { enabled: true, maxMessages: 5, windowMs: 5000, action: 'timeout', timeoutSec: 60 },
-      antiDuplicate: { enabled: true, maxDuplicates: 3, windowMs: 10000, action: 'delete' },
-      antiMentionSpam: { enabled: true, maxMentions: 5, action: 'timeout', timeoutSec: 300 },
-      antiEveryone: { enabled: true, action: 'delete' },
-      antiCaps: { enabled: true, minLength: 10, maxPercentage: 70, action: 'delete' },
-      antiInvites: { enabled: true, action: 'delete' },
-      antiLinks: {
-        enabled: true,
-        allowedDomains: ['discord.com', 'tenor.com', 'giphy.com', 'youtube.com', 'youtu.be', 'spotify.com'],
-        action: 'delete'
-      },
-      antiNsfwLinks: { enabled: true, action: 'delete' },
-      antiEmojiSpam: { enabled: true, maxEmojis: 6, action: 'delete' },
-      wordFilter: {
-        enabled: true,
-        words: ['nigga', 'nigger', 'fuck', 'shit', 'bitch', 'asshole', 'retard', 'cunt', 'whore', 'faggot'],
-        action: 'delete'
-      },
-      altDetection: { enabled: true, minDays: 7, action: 'kick' },
-      antiRaid: { enabled: true, joinThreshold: 8, joinWindowMs: 10000, action: 'lockdown' },
-      whitelistUsers: [],
-      whitelistRoles: [],
-      ignoredChannels: [],
     },
     logging: {
       categoryChannelId: '',
@@ -263,7 +220,6 @@ function getGuildConfig(guildId, guildName = '') {
       if (legacy.roleLogChannelId) config.logging.channels.role = legacy.roleLogChannelId;
       if (legacy.memberLogChannelId) config.logging.channels.member = legacy.memberLogChannelId;
       if (legacy.security) {
-        if (legacy.security.antiNuke !== undefined) config.security.antiNuke = legacy.security.antiNuke;
         if (legacy.security.whitelistedUsers) config.security.trustedUsers = legacy.security.whitelistedUsers;
         if (legacy.security.whitelistedRoles) config.security.trustedRoles = legacy.security.whitelistedRoles;
         if (legacy.security.lockdown !== undefined) config.security.lockdown = legacy.security.lockdown;
