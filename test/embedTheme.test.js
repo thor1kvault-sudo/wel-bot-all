@@ -64,3 +64,62 @@ test('BC-5: formatSection produces structured Liquid Glass divider blocks', () =
   assert.ok(THEME_FOOTER.includes('THOR APEX'));
 });
 
+test('BC-6: /help select menu options use valid Discord emojis and /help acknowledges cleanly', async () => {
+  const { STATIC_HELP_SELECT_OPTIONS } = require('../src/commands/helpData');
+  const { dispatchCommand } = require('../src/commands/commandDispatcher');
+
+  // 1. Validate every select option has a real Unicode emoji (rejects geometric symbols like ◈)
+  for (const opt of STATIC_HELP_SELECT_OPTIONS) {
+    assert.ok(opt.label && opt.label.length <= 100, `Invalid label for ${opt.value}`);
+    assert.ok(opt.value && opt.value.length <= 100, `Invalid value for ${opt.value}`);
+    assert.ok(opt.description && opt.description.length <= 100, `Invalid description for ${opt.value}`);
+    assert.match(
+      opt.emoji,
+      /\p{Extended_Pictographic}/u,
+      `Help option "${opt.value}" has invalid Discord emoji "${opt.emoji}"`
+    );
+  }
+
+  // 2. End-to-end /help dispatch enforcing Discord select-menu emoji validation
+  let replyPayload = null;
+  const interaction = {
+    commandName: 'help',
+    guild: { id: 'guild_help_regression', name: 'Help Regression Server' },
+    guildId: 'guild_help_regression',
+    member: { permissions: { has: () => true } },
+    user: { id: 'user_help_1', tag: 'Tester#0001', username: 'Tester' },
+    replied: false,
+    deferred: false,
+    options: { getSubcommand: () => null, getString: () => null },
+    async reply(payload) {
+      const json = payload.components[0].toJSON();
+      for (const opt of json.components[0].options) {
+        if (opt.emoji?.name && !/\p{Extended_Pictographic}/u.test(opt.emoji.name)) {
+          const err = new Error(`Invalid Form Body: components[0].components[0].options.emoji: Invalid emoji (${opt.emoji.name})`);
+          err.code = 50035;
+          throw err;
+        }
+      }
+      this.replied = true;
+      replyPayload = payload;
+      return payload;
+    },
+    async editReply(payload) {
+      this.replied = true;
+      replyPayload = payload;
+      return payload;
+    },
+    async followUp(payload) {
+      replyPayload = payload;
+      return payload;
+    },
+  };
+
+  await dispatchCommand(interaction, { client: { user: { displayAvatarURL: () => null } }, startTime: Date.now() });
+
+  assert.equal(interaction.replied, true, '/help must acknowledge the interaction');
+  assert.ok(replyPayload?.embeds?.length === 1, '/help must return 1 Black Chrome overview embed');
+  assert.ok(replyPayload?.components?.length === 1, '/help must return 1 category select ActionRow');
+  assert.ok(replyPayload.embeds[0].data.title.includes('THOR APEX'));
+});
+

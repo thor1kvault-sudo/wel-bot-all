@@ -9,7 +9,7 @@ const { THEME_HEX } = require('../utils/embedTheme');
 
 const STATIC_HELP_CATEGORIES = {
   overview: {
-    emoji: '◈',
+    emoji: '💠',
     label: 'Overview',
     title: '◈ THOR APEX — BLACK CHROME COMMAND CENTRE',
     description:
