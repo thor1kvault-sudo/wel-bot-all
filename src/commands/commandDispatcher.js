@@ -31,6 +31,7 @@ const {
 const {
   redactSecrets, safeReply, isHex, formatDuration, parseDuration,
 } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 /**
  * Dispatches and executes slash commands with bulletproof interaction acknowledgement.
@@ -63,7 +64,7 @@ function renderCandidateChoiceResponse(interaction, query, res, musicService, gu
     ? `🎥 **Reference Track:** [${res.canonicalYouTube.title}](${res.canonicalYouTube.youtubeUrl})\n\n`
     : '';
   const embed = new EmbedBuilder()
-    .setColor('#5865F2')
+    .setColor(THEME_COLORS.SILVER)
     .setTitle(`Select Version for: "${query}"`)
     .setDescription(`${ytNote}Multiple possible versions were found. Please select which candidate version you want to play:\n\n${lines.join('\n')}`)
     .setFooter({ text: 'Select an option below to queue your exact choice' });
@@ -99,7 +100,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (list.length === 0) return safeReply(interaction, `✅ **${target.tag}** has no active warnings.`);
     const desc = list.map((w, i) => `${i + 1}. **${w.reason}** — by ${w.mod} (<t:${Math.floor(w.timestamp / 1000)}:R>)`).join('\n');
     const embed = new EmbedBuilder()
-      .setColor('#FEE75C')
+      .setColor(THEME_COLORS.WARNING)
       .setTitle(`Active Warnings — ${target.tag}`)
       .setDescription(desc)
       .setFooter({ text: `Total Warnings: ${list.length}` })
@@ -220,7 +221,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     const target = interaction.options.getUser('user', true);
     const list = config.warnings?.[target.id] || [];
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle(`Moderation Records — ${target.tag}`)
       .setDescription(`**Total Warnings:** ${list.length}\n\n` + (list.map((w, i) => `${i + 1}. **${w.reason}** — by ${w.mod}`).join('\n') || '*No moderation strikes found.*'))
       .setTimestamp();
@@ -242,7 +243,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (!isAuth) {
       return safeReply(int, { embeds: [
         new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('🚫 Unauthorised')
           .setDescription('You must be a server administrator or trusted user to engage server lockdown.')
           .setTimestamp()
@@ -255,7 +256,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (res.alreadyLocked) {
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#FEE75C')
+          .setColor(THEME_COLORS.WARNING)
           .setTitle('⚠️ Already Locked')
           .setDescription('The server is already in lockdown. Use `/security unlock` to lift it first before re-engaging.')
           .setTimestamp()
@@ -264,7 +265,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (!res.success) {
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('❌ Lockdown Failed')
           .setDescription(`Could not engage lockdown: ${res.reason || 'Unknown error.'}`)
           .setTimestamp()
@@ -294,7 +295,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     try {
       const lockEmbed = new EmbedBuilder()
-        .setColor(res.partial ? '#FEE75C' : '#ED4245')
+        .setColor(res.partial ? THEME_COLORS.WARNING : THEME_COLORS.DANGER)
         .setTitle(res.partial ? '⚠️ Server Lockdown Partially Engaged' : '🚨 Server Lockdown Fully Engaged')
         .setDescription(`Emergency server lockdown has been ${res.partial ? 'partially ' : ''}activated. Public text and voice channels restricted.`)
         .addFields(
@@ -310,7 +311,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (res.partial) {
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#FEE75C')
+          .setColor(THEME_COLORS.WARNING)
           .setTitle('⚠️ Server Lockdown Partially Engaged')
           .setDescription(`Secured **${res.lockedChannels}** channels. **${res.failedChannels.length}** channel(s) failed due to permission or API errors.`)
           .addFields(fields)
@@ -321,7 +322,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     return int.editReply({ embeds: [
       new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('🚨 Server Lockdown Engaged')
         .setDescription(`Server lockdown is **ACTIVE**. Public text and voice channels are secured.\nOriginal permissions have been snapshot and will be fully restored when you run \`/security unlock\`.`)
         .addFields(fields)
@@ -338,7 +339,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (!isAuth) {
       return safeReply(int, { embeds: [
         new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('🚫 Unauthorised')
           .setDescription('You must be a server administrator or trusted user to disable server lockdown.')
           .setTimestamp()
@@ -351,7 +352,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (res.notLocked) {
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle('ℹ️ Server Is Not Locked')
           .setDescription('This server is not currently in lockdown. No action was taken.')
           .setTimestamp()
@@ -361,7 +362,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (res.noSnapshot) {
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('❌ Cannot Safely Unlock')
           .setDescription('No valid lockdown snapshot was found. Refusing to blindly overwrite existing channel permissions.\n\n> Re-engage lockdown with `/security lockdown` to create a valid snapshot, then unlock again.')
           .setTimestamp()
@@ -371,7 +372,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (!res.success && !res.notLocked && !res.noSnapshot) {
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('❌ Unlock Failed')
           .setDescription(`Could not lift lockdown: ${res.reason || 'Unknown error.'}`)
           .setTimestamp()
@@ -380,7 +381,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     try {
       const liftEmbed = new EmbedBuilder()
-        .setColor(res.partial ? '#FEE75C' : '#57F287')
+        .setColor(res.partial ? THEME_COLORS.WARNING : THEME_COLORS.SUCCESS)
         .setTitle(res.partial ? '⚠️ Lockdown Partially Lifted' : '🔓 Lockdown Fully Lifted')
         .setDescription(`Emergency server lockdown has been ${res.partial ? 'partially' : 'fully'} disabled. Channel permissions restored from snapshot.`)
         .addFields(
@@ -405,7 +406,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         .join('\n');
       return int.editReply({ embeds: [
         new EmbedBuilder()
-          .setColor('#FEE75C')
+          .setColor(THEME_COLORS.WARNING)
           .setTitle('⚠️ Lockdown Partially Disabled')
           .setDescription(`Restored **${res.unlockedChannels}** channels from the snapshot.\n**${res.failedChannels.length}** channel(s) could not be restored. Details have been saved — you can retry \`/security unlock\` to attempt the failed channels again.`)
           .addFields({ name: 'Failed Channels', value: failList || 'See security logs', inline: false })
@@ -416,7 +417,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     return int.editReply({ embeds: [
       new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('🔓 Server Lockdown Disabled')
         .setDescription(`Restored the saved channel permissions for **${res.unlockedChannels}** channel(s). The server is back to normal.`)
         .setFooter({ text: 'Permissions fully restored from snapshot • THOR APEX v2.0' })
@@ -471,7 +472,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const t = s.thresholds || {};
         const r = config.antiRaid || {};
         const embed = new EmbedBuilder()
-          .setColor(s.lockdown ? '#ED4245' : '#57F287')
+          .setColor(s.lockdown ? THEME_COLORS.DANGER : THEME_COLORS.SUCCESS)
           .setTitle(`🛡️ Security Engine Status — ${guild.name}`)
           .setDescription(
             `**Anti-Nuke Protection:** ${s.antiNuke !== false ? '🟢 **ACTIVE**' : '🔴 **DISABLED**'}\n` +
@@ -518,7 +519,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         };
 
         const diagEmbed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle(`⚡ Security Pipeline Diagnostics — ${guild.name}`)
           .setDescription(
             `**System Health & Performance:**\n` +
@@ -552,7 +553,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (sub === 'audit') {
         const me = guild.members.me;
         const auditEmbed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle(`🔍 Security Audit — ${guild.name}`)
           .setDescription(`**Bot Highest Role Position:** ${me?.roles?.highest?.position}\n**Server Owner:** <@${guild.ownerId}>\n**Has Administrator:** ${me?.permissions?.has(PermissionsBitField.Flags.Administrator) ? '✅ Yes' : '⚠️ No (Admin recommended for instant containment)'}\n**Has View Audit Log:** ${me?.permissions?.has(PermissionsBitField.Flags.ViewAuditLog) ? '✅ Yes' : '❌ Missing'}\n**Has Ban Members:** ${me?.permissions?.has(PermissionsBitField.Flags.BanMembers) ? '✅ Yes' : '❌ Missing'}\n**Has Manage Roles:** ${me?.permissions?.has(PermissionsBitField.Flags.ManageRoles) ? '✅ Yes' : '❌ Missing'}\n**Has Manage Channels:** ${me?.permissions?.has(PermissionsBitField.Flags.ManageChannels) ? '✅ Yes' : '❌ Missing'}`)
           .setTimestamp();
@@ -564,7 +565,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         if (incs.length === 0) return safeReply(interaction, '🛡️ No recent security incidents recorded.');
         const list = incs.slice(0, 10).map(inc => `• **${inc.action}** by \`${inc.actorTag}\` ➔ **${inc.result}** (${inc.totalLatencyMs || inc.latencyMs || 0}ms latency • ${inc.attribution || 'verified'}) [<t:${Math.floor(inc.timestamp / 1000)}:R>]`).join('\n');
         const embed = new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('🚨 Recent Security Intercepts')
           .setDescription(list)
           .setFooter({ text: `Showing last ${Math.min(10, incs.length)} of ${incs.length} incidents` })
@@ -575,7 +576,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (sub === 'test') {
         const t0 = process.hrtime.bigint();
         const testEmbed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('🛡️ Security Pipeline Dispatch Verification')
           .setDescription(
             `✅ **Pipeline Health Check Passed**\n\n` +
@@ -599,7 +600,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const s = config.security || {};
         const t = s.thresholds || {};
         const embed = new EmbedBuilder()
-          .setColor(s.antiNuke !== false ? '#57F287' : '#ED4245')
+          .setColor(s.antiNuke !== false ? THEME_COLORS.SUCCESS : THEME_COLORS.DANGER)
           .setTitle(`🛡️ Anti-Nuke Status — ${guild.name}`)
           .setDescription(
             `**Status:** ${s.antiNuke !== false ? '🟢 **ACTIVE**' : '🔴 **DISABLED**'}\n` +
@@ -655,7 +656,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         saveGuildConfig(guild.id, config);
 
         const embed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('✅ Anti-Nuke Configuration Updated')
           .setDescription(
             `**Status:** ${config.security.antiNuke !== false ? '🟢 **Enabled**' : '🔴 **Disabled**'}\n` +
@@ -681,7 +682,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const elapsedMs = ((Number(process.hrtime.bigint() - t0)) / 1e6).toFixed(3);
 
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle('🧪 Anti-Nuke Pipeline Simulation Test')
           .setDescription(
             `**Simulation Result:**\n` +
@@ -706,7 +707,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const s = config.security || {};
         const custom = s.modThresholds || {};
         const embed = new EmbedBuilder()
-          .setColor(s.antiMod !== false ? '#57F287' : '#ED4245')
+          .setColor(s.antiMod !== false ? THEME_COLORS.SUCCESS : THEME_COLORS.DANGER)
           .setTitle(`🛡️ Anti-Moderator Abuse Engine — ${guild.name}`)
           .setDescription(
             `**Status:** ${s.antiMod !== false ? '🟢 **ACTIVE**' : '🔴 **DISABLED**'}\n` +
@@ -756,7 +757,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         saveGuildConfig(guild.id, config);
 
         const embed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('✅ Anti-Moderator Abuse Configuration Updated')
           .setDescription(
             `**Status:** ${config.security.antiMod !== false ? '🟢 **Enabled**' : '🔴 **Disabled**'}\n` +
@@ -775,7 +776,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const elapsedMs = ((Number(process.hrtime.bigint() - t0)) / 1e6).toFixed(3);
 
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle('🧪 Anti-Mod Velocity Test')
           .setDescription(
             `**Velocity Evaluator Simulation:**\n` +
@@ -800,7 +801,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const r = config.antiRaid || {};
         const qCount = getQuarantinedCount(guild.id);
         const embed = new EmbedBuilder()
-          .setColor(r.enabled !== false ? '#57F287' : '#ED4245')
+          .setColor(r.enabled !== false ? THEME_COLORS.SUCCESS : THEME_COLORS.DANGER)
           .setTitle(`🛡️ Anti-Raid System Status — ${guild.name}`)
           .setDescription(
             `**Status:** ${r.enabled !== false ? '🟢 **ACTIVE**' : '🔴 **DISABLED**'}\n` +
@@ -837,7 +838,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         saveGuildConfig(guild.id, config);
 
         const embed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('✅ Anti-Raid Configuration Updated')
           .setDescription(
             `**Status:** ${config.antiRaid.enabled !== false ? '🟢 **Enabled**' : '🔴 **Disabled**'}\n` +
@@ -866,7 +867,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const elapsedMs = ((Number(process.hrtime.bigint() - t0)) / 1e6).toFixed(3);
 
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle('🧪 Anti-Raid Multi-Factor Risk Simulation')
           .setDescription(
             `**Test Member Evaluation (1h old, default avatar):**\n` +
@@ -935,7 +936,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
           : '*No trusted roles configured.*';
 
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle(`🛡️ Security Trusted Whitelist — ${guild.name}`)
           .setDescription(`Trusted identities bypass automated anti-nuke and anti-mod velocity containment.\n*(The Server Owner is always permanently immune).*`)
           .addFields(
@@ -962,7 +963,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const t = s.thresholds || {};
 
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle(`⚙️ Master Security Configuration — ${guild.name}`)
           .setDescription(`Authoritative settings stored in \`guildConfig\` for this server.`)
           .addFields(
@@ -1038,7 +1039,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         saveGuildConfig(guild.id, config);
 
         const embed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('🔄 Security Configuration Reset Complete')
           .setDescription('All security engine modules, thresholds, and policies have been reset to factory production defaults.')
           .setTimestamp();
@@ -1067,7 +1068,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const s = config.security || {};
       const t = s.thresholds || {};
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('🛡️ Anti-Nuke Configuration')
         .setDescription(`**Status:** ${s.antiNuke ? '🟢 Enabled' : '🔴 Disabled'}\n**Action:** \`${s.action}\`\n\n**Thresholds (Limits within window):**\n` +
           `• Channel Delete: ${t.channelDelete?.limit || 2} in ${(t.channelDelete?.windowMs || 15000)/1000}s\n` +
@@ -1137,7 +1138,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       }
       try {
         const lockEmbed = new EmbedBuilder()
-          .setColor('#ED4245').setTitle('🚨 Server Lockdown Engaged')
+          .setColor(THEME_COLORS.DANGER).setTitle('🚨 Server Lockdown Engaged')
           .setDescription(`Lockdown engaged via \`/lockdown\` by ${user.tag}.`)
           .addFields({ name: '🔒 Channels Locked', value: `${res.lockedChannels}`, inline: true })
           .setTimestamp();
@@ -1154,7 +1155,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (!res.success) return interaction.editReply(`❌ Unlock failed: ${res.reason || 'Unknown error.'}`);
       try {
         const liftEmbed = new EmbedBuilder()
-          .setColor('#57F287').setTitle('🔓 Lockdown Lifted')
+          .setColor(THEME_COLORS.SUCCESS).setTitle('🔓 Lockdown Lifted')
           .setDescription(`Lockdown lifted via \`/lockdown\` by ${user.tag}. Restored **${res.unlockedChannels}** channels.`)
           .setTimestamp();
         await logSecurity(guild, liftEmbed);
@@ -1288,7 +1289,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     if (sub === 'status') {
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`🤖 AutoMod Status — ${guild.name}`)
         .setDescription(
           `• **Engine Master:** ${am.enabled ? '🟢 Enabled' : '🔴 Disabled'}\n` +
@@ -1312,7 +1313,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     // ── /automod config (PREVIOUSLY MISSING — NOW FULLY FUNCTIONAL) ──
     if (sub === 'config') {
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`⚙️ AutoMod Configuration Dashboard — ${guild.name}`)
         .setDescription(
           `**Engine Status:** ${am.enabled ? '🟢 **ONLINE & ACTIVE**' : '🔴 **DISABLED**'}\n\n` +
@@ -1344,7 +1345,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const diag = await runAutoModDiagnostic(guild);
 
       const embed = new EmbedBuilder()
-        .setColor(diag.operational ? '#57F287' : '#FEE75C')
+        .setColor(diag.operational ? THEME_COLORS.SUCCESS : THEME_COLORS.WARNING)
         .setTitle(`🧪 AutoMod Diagnostic & Simulation Suite — ${guild.name}`)
         .setDescription(
           `**System Health:** ${diag.operational ? '🟢 **FULLY OPERATIONAL**' : '⚠️ **ATTENTION REQUIRED**'}\n` +
@@ -1467,7 +1468,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       }[action] || action;
 
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('⚖️ AutoMod Punishment Customized!')
         .setDescription(
           `• **Target Rule:** \`${RULE_NAMES[ruleKey] || ruleKey}\`\n` +
@@ -1552,7 +1553,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const res = await setupAllLogChannels(guild);
       if (!res.success) return interaction.editReply(`❌ ${res.message}`);
       const embed = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('📁 Server Logs Setup Complete!')
         .setDescription(`Created / verified Category **📁 SERVER LOGS** and 15 dedicated log channels:\n\n${res.details.join('\n')}`)
         .setFooter({ text: 'All event logs will route to their dedicated channels' })
@@ -1563,7 +1564,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const l = config.logging?.channels || {};
       const lines = Object.entries(l).map(([k, id]) => `• **${k}**: ${id ? `<#${id}>` : '*Not configured*'}`).join('\n');
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`📋 Dedicated Log Channels — ${guild.name}`)
         .setDescription(lines || '*No log channels configured. Run /logs setup to auto-create them.*')
         .setTimestamp();
@@ -1580,9 +1581,9 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
     if (sub === 'test') {
       await interaction.deferReply({ ephemeral: true });
-      await logSecurity(guild, new EmbedBuilder().setColor('#5865F2').setTitle('Test Log: Security').setTimestamp());
-      await logMember(guild, new EmbedBuilder().setColor('#57F287').setTitle('Test Log: Member').setTimestamp());
-      await logMessage(guild, new EmbedBuilder().setColor('#FEE75C').setTitle('Test Log: Message').setTimestamp());
+      await logSecurity(guild, new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle('Test Log: Security').setTimestamp());
+      await logMember(guild, new EmbedBuilder().setColor(THEME_COLORS.SUCCESS).setTitle('Test Log: Member').setTimestamp());
+      await logMessage(guild, new EmbedBuilder().setColor(THEME_COLORS.WARNING).setTitle('Test Log: Message').setTimestamp());
       return interaction.editReply('✅ Test log messages dispatched to log channels.');
     }
     if (sub === 'disable') {
@@ -1622,7 +1623,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'config') {
       const w = config.welcome;
       const embed = new EmbedBuilder()
-        .setColor(w.embedColor || '#FF0000')
+        .setColor(w.embedColor || THEME_COLORS.SILVER)
         .setTitle(`Welcome Configuration — ${guild.name}`)
         .setDescription(
           `• **Channel:** ${w.channelId ? `<#${w.channelId}>` : '*Auto-detect*'}\n` +
@@ -1671,7 +1672,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       saveGuildConfig(guild.id, config);
 
       const embed = new EmbedBuilder()
-        .setColor(config.welcome.embedColor || '#FF0000')
+        .setColor(config.welcome.embedColor || THEME_COLORS.SILVER)
         .setTitle('🎨 Server Welcome Banner Updated!')
         .setDescription(`Your welcome card banner is now set!\nRun \`/testwelcome\` to preview the card with your new banner.`)
         .setImage(finalBannerUrl)
@@ -1709,7 +1710,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'config') {
       const gb = config.goodbye || {};
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`👋 Goodbye Configuration — ${guild.name}`)
         .setDescription(`• **Channel:** ${gb.channelId ? `<#${gb.channelId}>` : '*Auto-detect*'}\n• **Status:** ${gb.enabled ? '🟢 Enabled' : '🔴 Disabled'}\n• **Message:** \`${gb.message || 'Default'}\``)
         .setTimestamp();
@@ -1746,7 +1747,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'config') {
       const gb = config.goodbye || {};
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`👋 Goodbye Configuration — ${guild.name}`)
         .setDescription(`• **Channel:** ${gb.channelId ? `<#${gb.channelId}>` : '*Auto-detect*'}\n• **Status:** ${gb.enabled ? '🟢 Enabled' : '🔴 Disabled'}\n• **Message:** \`${gb.message || 'Default'}\``)
         .setTimestamp();
@@ -1866,7 +1867,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     saveGuildConfig(guild.id, config);
 
     const embed = new EmbedBuilder()
-      .setColor(config.welcome.embedColor || '#FF0000')
+      .setColor(config.welcome.embedColor || THEME_COLORS.SILVER)
       .setTitle('🎨 Server Welcome Banner Updated!')
       .setDescription(`Your welcome card banner is now active.\nRun \`/testwelcome\` to preview how it looks!`)
       .setImage(finalBannerUrl)
@@ -1910,7 +1911,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     saveGuildConfig(guild.id, config);
 
     const embed = new EmbedBuilder()
-      .setColor(config.welcome.embedColor || '#FF0000')
+      .setColor(config.welcome.embedColor || THEME_COLORS.SILVER)
       .setTitle('🖼️ Welcome Logo/Icon Updated!')
       .setDescription('Your welcome card thumbnail and header icon have been updated.\nRun `/testwelcome` to preview!')
       .setThumbnail(finalLogoUrl)
@@ -1936,7 +1937,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
 
     const embed = new EmbedBuilder()
-      .setColor(config.welcome.embedColor || '#FF0000')
+      .setColor(config.welcome.embedColor || THEME_COLORS.SILVER)
       .setTitle(`🖼️ ${guild.name} — Server Banner`)
       .setDescription(applyWelcome ? '✅ This banner has also been applied to the **THOR APEX Welcome Card**!' : `[Click here for full resolution](${bannerUrl})`)
       .setImage(bannerUrl)
@@ -1965,7 +1966,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
   if (commandName === 'welcomeconfig') {
     const w = config.welcome;
     const embed = new EmbedBuilder()
-      .setColor(w.embedColor || '#FF0000')
+      .setColor(w.embedColor || THEME_COLORS.SILVER)
       .setTitle(`THOR APEX Welcome Configuration — ${guild.name}`)
       .setDescription(
         `• **Welcome Channel:** ${w.channelId ? `<#${w.channelId}>` : '*Auto-detect*'}\n` +
@@ -2000,7 +2001,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
   if (commandName === 'botinfo') {
     const memMB = Math.round(process.memoryUsage().rss / (1024 * 1024));
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle('🤖 Bot Information & Performance Profile')
       .setDescription(`**Name:** ${client?.user?.tag || 'THOR APEX Bot'}\n**Version:** 2.0.0 Production Enterprise\n**Total Guilds:** ${client?.guilds?.cache?.size || 1}\n**Total Cached Users:** ${client?.users?.cache?.size || 0}\n**Node.js Runtime:** \`${process.version}\`\n**Platform:** ${os.platform()} (${os.arch()})\n**RAM Usage:** **${memMB} MB**\n**Uptime:** ${formatDuration(Date.now() - startTime)}`)
       .setThumbnail(client?.user?.displayAvatarURL?.() || null)
@@ -2010,7 +2011,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
   if (commandName === 'serverinfo') {
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle(`🏰 Server Information — ${guild.name}`)
       .setDescription(`**Owner:** <@${guild.ownerId}>\n**Total Members:** **${guild.memberCount}**\n**Channels:** ${guild.channels?.cache?.size || 0}\n**Roles:** ${guild.roles?.cache?.size || 0}\n**Created At:** <t:${Math.floor(guild.createdTimestamp / 1000)}:D>`)
       .setThumbnail(guild.iconURL?.({ size: 256 }) || null)
@@ -2027,7 +2028,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       rolesDisplay = rArr.filter(r => r.id !== guild.roles.everyone?.id).map(r => `<@&${r.id}>`).join(', ') || 'None';
     }
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle(`User Profile — ${target.tag}`)
       .setDescription(`**Mention:** <@${target.id}>\n**ID:** \`${target.id}\`\n**Created:** <t:${Math.floor(target.createdTimestamp / 1000)}:R>\n**Joined Server:** ${targetMember ? `<t:${Math.floor(targetMember.joinedTimestamp / 1000)}:R>` : 'Unknown'}\n**Roles:** ${rolesDisplay}`)
       .setThumbnail(target.displayAvatarURL?.({ size: 256 }) || null)
@@ -2095,7 +2096,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
 
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle('⚡ THOR APEX — Real-Time Performance & Telemetry')
       .setDescription(
         `**Architecture:** Node.js ${process.version} (${process.platform} ${process.arch})\n` +
@@ -2168,7 +2169,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       });
       const sorted = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
       const desc = sorted.map((e, i) => `${i + 1}. <@${e[0]}> — **${e[1]}** invites`).join('\n');
-      return safeReply(interaction, { embeds: [new EmbedBuilder().setColor('#5865F2').setTitle(`Top Inviters Leaderboard — ${guild.name}`).setDescription(desc || 'No invite data.').setTimestamp()] });
+      return safeReply(interaction, { embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle(`Top Inviters Leaderboard — ${guild.name}`).setDescription(desc || 'No invite data.').setTimestamp()] });
     }
   }
 
@@ -2197,7 +2198,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     });
     const sorted = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
     const desc = sorted.map((e, i) => `${i + 1}. <@${e[0]}> — **${e[1]}** invites`).join('\n');
-    return safeReply(interaction, { embeds: [new EmbedBuilder().setColor('#5865F2').setTitle(`Top Inviters Leaderboard — ${guild.name}`).setDescription(desc || 'No invite data.').setTimestamp()] });
+    return safeReply(interaction, { embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle(`Top Inviters Leaderboard — ${guild.name}`).setDescription(desc || 'No invite data.').setTimestamp()] });
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -2231,7 +2232,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
           return interaction.editReply(`❌ Could not enable 24/7 mode: ${res.message}`);
         }
         const embed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('🟢 24/7 Music Mode Enabled')
           .setDescription(`THOR APEX will now maintain a persistent voice connection 24/7 in **${targetVc.name}** (<#${targetVc.id}>).\n\n• **Silent Standby:** The bot remains silent when the queue is empty (no random music).\n• **Fault Recovery:** Automatic reconnection with exponential backoff on voice drops.\n• **Playback:** Use \`/play\` or \`/songs playback play\` anytime to listen.`)
           .setFooter({ text: 'THOR APEX • 24/7 Audio' })
@@ -2248,7 +2249,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
           await musicService.disable247(guild.id);
         }
         const embed = new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('🔴 24/7 Music Mode Disabled')
           .setDescription(`24/7 persistent voice connection has been disabled for **${guild.name}**.\nNormal disconnect behavior is restored.`)
           .setTimestamp();
@@ -2258,11 +2259,11 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (subCmd === 'status') {
         const status = musicService ? musicService.get247Status(guild.id, guild) : { enabled: false, channelId: '', isConnected: false, status: 'disconnected', stateLabel: 'Disabled', isPlaying: false, reconnectAttempts: 0 };
         const colorMap = {
-          'Connected and ready': '#57F287',
-          'Connecting': '#FEE75C',
-          'Reconnecting': '#E67E22',
-          'Failed': '#ED4245',
-          'Disabled': '#95A5A6',
+          'Connected and ready': THEME_COLORS.SUCCESS,
+          'Connecting': THEME_COLORS.WARNING,
+          'Reconnecting': THEME_COLORS.WARNING,
+          'Failed': THEME_COLORS.DANGER,
+          'Disabled': THEME_COLORS.MUTED_SILVER,
         };
         const stateEmojiMap = {
           'Connected and ready': '🟢',
@@ -2272,7 +2273,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
           'Disabled': '⚪',
         };
         const activeLabel = status.stateLabel || (status.enabled ? (status.isConnected ? 'Connected and ready' : 'Connecting') : 'Disabled');
-        const color = colorMap[activeLabel] || '#5865F2';
+        const color = colorMap[activeLabel] || THEME_COLORS.SILVER;
         const emoji = stateEmojiMap[activeLabel] || '⚪';
 
         const embed = new EmbedBuilder()
@@ -2300,7 +2301,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
           musicService.setup247(guild, targetVc, interaction.channel);
         }
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle('⚙️ 24/7 Voice Channel Configured')
           .setDescription(`Designated 24/7 voice channel set to **${targetVc.name}** (<#${targetVc.id}>).\n\nUse \`/songs 24-7 enable\` to activate persistent connection.`)
           .setTimestamp();
@@ -2366,7 +2367,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (subCmd === 'nowplaying') {
         const session = musicService?.sessions?.get(guild.id);
         if (!session || !session.currentTrack) return safeReply(interaction, 'Nothing is currently playing.');
-        return safeReply(interaction, { embeds: [new EmbedBuilder().setColor('#5865F2').setTitle('🎵 Now Playing').setDescription(`**[${session.currentTrack.title}](${session.currentTrack.spotifyUrl || 'https://discord.com'})**\nRequested by: <@${session.currentTrack.requestedBy}>`).setFooter({ text: `Volume: ${session.volume}% • Loop: ${session.loopMode}` }).setTimestamp()] });
+        return safeReply(interaction, { embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle('🎵 Now Playing').setDescription(`**[${session.currentTrack.title}](${session.currentTrack.spotifyUrl || 'https://discord.com'})**\nRequested by: <@${session.currentTrack.requestedBy}>`).setFooter({ text: `Volume: ${session.volume}% • Loop: ${session.loopMode}` }).setTimestamp()] });
       }
       if (subCmd === 'previous') {
         const prev = musicService ? musicService.playPrevious(guild.id) : null;
@@ -2444,7 +2445,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         if (history.length === 0) return safeReply(interaction, '📜 No listening history recorded yet for this server.');
         const lines = history.slice(0, 15).map((t, i) => `${i + 1}. **${t.title}**${t.artist ? ` — *${t.artist}*` : ''}${t.durationSec ? ` (\`${Math.floor(t.durationSec / 60)}:${String(t.durationSec % 60).padStart(2, '0')}\`)` : ''}`);
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle(`🕒 Recently Played History — ${guild.name}`)
           .setDescription(lines.join('\n'))
           .setFooter({ text: `${history.length} previous tracks recorded • Use /songs playback previous to replay last track` })
@@ -2472,7 +2473,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
           return safeReply(interaction, {
             embeds: [
               new EmbedBuilder()
-                .setColor('#ED4245')
+                .setColor(THEME_COLORS.DANGER)
                 .setTitle('⚠️ Speech-to-Text Setup Required')
                 .setDescription(
                   `${res.message || 'Speech-to-Text provider is not configured.'}\n\n` +
@@ -2490,7 +2491,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         return safeReply(interaction, {
           embeds: [
             new EmbedBuilder()
-              .setColor('#57F287')
+              .setColor(THEME_COLORS.SUCCESS)
               .setTitle('🎙️ "Hey Apex" Voice Assistant — ENABLED')
               .setDescription(
                 `Listening in <#${vc.id}>.\n\n` +
@@ -2519,7 +2520,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (subCmd === 'status') {
         const state = musicService.getVoiceState(guild.id);
         const embed = new EmbedBuilder()
-          .setColor(state.enabled ? '#57F287' : '#ED4245')
+          .setColor(state.enabled ? THEME_COLORS.SUCCESS : THEME_COLORS.DANGER)
           .setTitle('🎙️ Voice Assistant Telemetry')
           .addFields(
             { name: 'Listening State', value: state.enabled ? '🟢 **Enabled (Opt-in active)**' : '⚪ **Disabled (Default)**', inline: true },
@@ -2570,7 +2571,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         if (favs.length === 0) return safeReply(interaction, '⭐ Your favorites list is currently empty. Use `/songs favorites add` or the ⭐ panel button to save tracks.');
         const list = favs.slice(0, 15).map((f, i) => `${i + 1}. **${f.title}**${f.artist ? ` — *${f.artist}*` : ''}${f.durationSec ? ` (\`${Math.floor(f.durationSec / 60)}:${String(f.durationSec % 60).padStart(2, '0')}\`)` : ''}`).join('\n');
         const embed = new EmbedBuilder()
-          .setColor('#FEE75C')
+          .setColor(THEME_COLORS.WARNING)
           .setTitle(`⭐ ${user.username}'s Favorite Tracks`)
           .setDescription(list)
           .setFooter({ text: `${favs.length} total favorites • Use /songs favorites play to stream` })
@@ -2608,7 +2609,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const pageSize = 10;
         const start = (page - 1) * pageSize;
         const list = session.queue.slice(start, start + pageSize).map((t, i) => `${start + i + 1}. **${t.title}**${t.artist ? ` — *${t.artist}*` : ''}${t.requestedBy ? ` (By: <@${t.requestedBy}>)` : ''}`).join('\n') || 'No tracks on this page.';
-        return safeReply(interaction, { embeds: [new EmbedBuilder().setColor('#5865F2').setTitle(`Music Queue — ${guild.name} (Page ${page})`).setDescription(list).setFooter({ text: `Total: ${session.queue.length} tracks` }).setTimestamp()] });
+        return safeReply(interaction, { embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle(`Music Queue — ${guild.name} (Page ${page})`).setDescription(list).setFooter({ text: `Total: ${session.queue.length} tracks` }).setTimestamp()] });
       }
       if (subCmd === 'clear') {
         const count = musicService ? musicService.clearQueue(guild.id) : 0;
@@ -2667,7 +2668,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
             );
           const row = new ActionRowBuilder().addComponents(menu);
           return interaction.editReply({
-            embeds: [new EmbedBuilder().setColor('#5865F2').setTitle(`Search Results for "${q}"`).setDescription(desc).setFooter({ text: 'Select an option below to queue your exact choice' })],
+            embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle(`Search Results for "${q}"`).setDescription(desc).setFooter({ text: 'Select an option below to queue your exact choice' })],
             components: [row],
           });
         }
@@ -2677,7 +2678,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const session = musicService?.sessions?.get(guild.id);
         const connStatus = session?.connection?.state?.status || 'none';
         const playerStatus = session?.player?.state?.status || 'none';
-        const embed = new EmbedBuilder().setColor('#5865F2').setTitle('🎵 Audio Subsystem Status').addFields({ name: 'Voice Connection', value: `\`${connStatus}\``, inline: true }, { name: 'Player Status', value: `\`${playerStatus}\``, inline: true }, { name: 'Active Queue', value: `${session?.queue?.length || 0} tracks`, inline: true }, { name: 'Current Song', value: session?.currentTrack?.title || 'None', inline: false }).setTimestamp();
+        const embed = new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle('🎵 Audio Subsystem Status').addFields({ name: 'Voice Connection', value: `\`${connStatus}\``, inline: true }, { name: 'Player Status', value: `\`${playerStatus}\``, inline: true }, { name: 'Active Queue', value: `${session?.queue?.length || 0} tracks`, inline: true }, { name: 'Current Song', value: session?.currentTrack?.title || 'None', inline: false }).setTimestamp();
         return safeReply(interaction, { embeds: [embed] });
       }
       if (subCmd === 'lyrics') {
@@ -2685,7 +2686,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const session = musicService?.sessions?.get(guild.id);
         const songName = interaction.options.getString('song') || session?.currentTrack?.title;
         if (!songName) return interaction.editReply('❌ No song specified or currently playing.');
-        return interaction.editReply({ embeds: [new EmbedBuilder().setColor('#5865F2').setTitle(`Lyrics: ${songName}`).setDescription(`*Lyrics preview for **${songName}***\n\n[Full lyrics available on Genius](https://genius.com)`).setFooter({ text: 'THOR APEX • Lyrics Provider' })] });
+        return interaction.editReply({ embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle(`Lyrics: ${songName}`).setDescription(`*Lyrics preview for **${songName}***\n\n[Full lyrics available on Genius](https://genius.com)`).setFooter({ text: 'THOR APEX • Lyrics Provider' })] });
       }
     }
   }
@@ -2790,7 +2791,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const pageSize = 10;
       const start = (page - 1) * pageSize;
       const list = q.queue.slice(start, start + pageSize).map((t, i) => `${start + i + 1}. **${t.title}**${t.artist ? ` — *${t.artist}*` : ''}${t.requestedBy ? ` (By: <@${t.requestedBy}>)` : ''}`).join('\n') || 'No tracks on this page.';
-      return safeReply(interaction, { embeds: [new EmbedBuilder().setColor('#5865F2').setTitle(`Music Queue — ${guild.name} (Page ${page})`).setDescription(list).setFooter({ text: `Total: ${q.queue.length} tracks` }).setTimestamp()] });
+      return safeReply(interaction, { embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle(`Music Queue — ${guild.name} (Page ${page})`).setDescription(list).setFooter({ text: `Total: ${q.queue.length} tracks` }).setTimestamp()] });
     }
 
     if (sub === 'remove') {
@@ -2871,7 +2872,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
     const q = getQ?.(guild.id);
     if (!q || !q.currentTrack) return safeReply(interaction, 'Nothing is currently playing.');
-    return safeReply(interaction, { embeds: [new EmbedBuilder().setColor('#5865F2').setTitle('▶️ Now Playing').setDescription(`**${q.currentTrack.title}**\nArtist: ${q.currentTrack.artist || 'Unknown'}`).setThumbnail(q.currentTrack.thumbnail || null).setTimestamp()] });
+    return safeReply(interaction, { embeds: [new EmbedBuilder().setColor(THEME_COLORS.SILVER).setTitle('▶️ Now Playing').setDescription(`**${q.currentTrack.title}**\nArtist: ${q.currentTrack.artist || 'Unknown'}`).setThumbnail(q.currentTrack.thumbnail || null).setTimestamp()] });
   }
 
   if (commandName === 'radio') {
@@ -3026,7 +3027,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         );
       const row = new ActionRowBuilder().addComponents(menu);
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`🔍 Search Results for: ${query}`)
         .setDescription(lines.join('\n'))
         .setFooter({ text: 'Select an option below to queue your exact choice' })
@@ -3082,7 +3083,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     const health = musicMonitor?.getSystemHealth(musicService?.sessions || new Map()) || {};
     const session = musicService?.sessions?.get(guild.id);
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle('🎵 THOR APEX — Music Engine Status')
       .addFields(
         { name: '🤖 Bot Uptime', value: `${Math.floor((health.uptimeSec || 0) / 60)}m ${(health.uptimeSec || 0) % 60}s`, inline: true },
@@ -3112,7 +3113,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const deps = ['@discordjs/voice', 'play-dl', 'ffmpeg-static', 'discord.js']
         .map(p => `• **${p}**: \`${(installed[p] || 'N/A').replace(/^[\^~]/, '')}\``).join('\n');
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle('🔧 Music Engine — Full Status Report')
         .addFields(
           { name: '📦 Installed Dependencies', value: deps },
@@ -3135,7 +3136,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (logs.length === 0) return safeReply(interaction, '📋 No music incidents logged yet.', true);
       const lines = logs.map(l => `\`[${l.iso?.slice(11, 19)}] [${l.level}]\` **${l.action}** — ${l.message}`).join('\n');
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('📋 Music Subsystem Incident Logs (Last 10)')
         .setDescription(lines.slice(0, 4000))
         .setTimestamp();
@@ -3171,7 +3172,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     // Status card embed
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle('⚡ THOR APEX — Admin Control Centre')
       .setDescription(
         `**🤖 AutoMod Engine:** ${am.enabled ? '🟢 Active' : '🔴 Disabled'}\n` +
@@ -3255,7 +3256,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     const currentDefcon = sec.defcon || 3;
 
     const embed = new EmbedBuilder()
-      .setColor(currentDefcon === 1 ? '#ED4245' : currentDefcon === 2 ? '#FEE75C' : '#57F287')
+      .setColor(currentDefcon === 1 ? THEME_COLORS.DANGER : currentDefcon === 2 ? THEME_COLORS.WARNING : THEME_COLORS.SUCCESS)
       .setTitle('🚨 THOR APEX — DEFCON Threat Level Switcher')
       .setDescription(
         `**Current Level:** ${currentDefcon === 1 ? '🔴 DEFCON 1 — Raid Underway' : currentDefcon === 2 ? '🟡 DEFCON 2 — High Alert' : '🟢 DEFCON 3 — Normal'}\n\n` +
@@ -3297,7 +3298,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'status') {
       const sec = config.security || {};
       const embed = new EmbedBuilder()
-        .setColor(qCount > 0 ? '#FEE75C' : '#57F287')
+        .setColor(qCount > 0 ? THEME_COLORS.WARNING : THEME_COLORS.SUCCESS)
         .setTitle('⚠️ Anti-Raid Quarantine Status')
         .addFields(
           { name: 'Quarantined Members', value: `**${qCount}**`, inline: true },
@@ -3354,7 +3355,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
 
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle('🌐 THOR APEX Translation Service')
       .addFields(
         { name: `Original (${sourceLang})`, value: text.slice(0, 1024) },
@@ -3403,7 +3404,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         const notifyChan = guild.channels.cache.get(config.appealChannel) || await guild.channels.fetch?.(config.appealChannel).catch(() => null);
         if (notifyChan && typeof notifyChan.send === 'function') {
           const alertEmbed = new EmbedBuilder()
-            .setColor('#FEE75C')
+            .setColor(THEME_COLORS.WARNING)
             .setTitle(`⚖️ New Punishment Appeal [${appealId}]`)
             .setDescription(`**User:** <@${user.id}> (${user.tag || user.username})\n**Reason:** ${reason}\n**Details:** ${details}`)
             .setFooter({ text: `User ID: ${user.id}` })
@@ -3413,7 +3414,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       }
 
       const embed = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('✅ Appeal Submitted')
         .setDescription(`Your appeal **#${appealId}** has been received by server moderation staff.\n\n**Reason:** ${reason}\n**Status:** Pending Review`)
         .setTimestamp();
@@ -3426,9 +3427,9 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (!app) {
         return safeReply(interaction, `No active appeal found for <@${target.id}>.`, true);
       }
-      const colors = { pending: '#FEE75C', approved: '#57F287', rejected: '#ED4245' };
+      const colors = { pending: THEME_COLORS.WARNING, approved: THEME_COLORS.SUCCESS, rejected: THEME_COLORS.DANGER };
       const embed = new EmbedBuilder()
-        .setColor(colors[app.status] || '#5865F2')
+        .setColor(colors[app.status] || THEME_COLORS.SILVER)
         .setTitle(`⚖️ Appeal Status: ${app.id}`)
         .addFields(
           { name: 'User', value: `<@${app.userId}>`, inline: true },
@@ -3627,7 +3628,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (badges.length === 0) return safeReply(interaction, `🎖️ <@${target.id}> does not have any custom badges yet.`);
 
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle(`🎖️ Badges — ${target.tag || target.username}`)
         .setDescription(badges.map((b, i) => `${i + 1}. **${b.badge}** — *${b.name}* (Awarded by: ${b.grantedBy || 'Staff'})`).join('\n'))
         .setTimestamp();
@@ -3645,7 +3646,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       let sent = false;
       if (typeof target.send === 'function') {
         const dmEmbed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle(`📬 Notice from ${guild.name}`)
           .setDescription(msg)
           .setFooter({ text: `Sent by server staff (${user.tag || user.username})` })
@@ -3666,7 +3667,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       for (const m of targetMembers) {
         if (typeof m.user?.send === 'function') {
           const dmEmbed = new EmbedBuilder()
-            .setColor('#5865F2')
+            .setColor(THEME_COLORS.SILVER)
             .setTitle(`📬 Role Notice: @${role.name} — ${guild.name}`)
             .setDescription(msg)
             .setFooter({ text: `Sent by server staff (${user.tag || user.username})` })
@@ -3703,7 +3704,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'status') {
       const nm = config.nightmode;
       const embed = new EmbedBuilder()
-        .setColor(nm.enabled ? '#5865F2' : '#747F8D')
+        .setColor(nm.enabled ? THEME_COLORS.SILVER : THEME_COLORS.STEEL_BORDER)
         .setTitle('🌙 Server Nightmode Status')
         .addFields(
           { name: 'State', value: nm.enabled ? '🟢 Active' : '⚪ Inactive', inline: true },
@@ -3725,7 +3726,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const ping = Math.round(client?.ws?.ping || 0);
 
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('⚡ THOR APEX DevMode System Telemetry')
         .addFields(
           { name: 'Uptime', value: `${Math.floor(uptimeSec / 3600)}h ${Math.floor((uptimeSec % 3600) / 60)}m ${uptimeSec % 60}s`, inline: true },
@@ -3754,7 +3755,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         `• Manage Channels: ${perms?.has(PermissionsBitField.Flags.ManageChannels) ? '✅' : '❌'}`,
       ];
       const embed = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('🩺 Self-Diagnostic Health Verification')
         .setDescription(`**Bot Permissions Matrix:**\n${checks.join('\n')}\n\n**Config Integrity:** ✅ JSON Schema Valid\n**AutoMod Engine:** ${config.automod?.enabled ? '🟢 Online' : '🔴 Offline'}\n**Anti-Nuke Shield:** ${config.security?.antiNuke ? '🟢 Online' : '🔴 Offline'}`)
         .setTimestamp();
@@ -3769,7 +3770,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       else desc = 'Simulated **Spam Burst**: 6 rapid messages received in 2s, rate limiter triggered, user muted for 60s.';
 
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle(`🧪 DevMode Simulation: [${event.toUpperCase()}]`)
         .setDescription(desc)
         .setFooter({ text: 'Safe sandbox execution — no actual server members punished.' })
@@ -3804,7 +3805,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       ];
       const answer = answers[Math.floor(Math.random() * answers.length)];
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('🎱 Magic 8-Ball')
         .addFields(
           { name: 'Question', value: question },
@@ -3847,7 +3848,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       const sorted = Object.entries(config.points).sort((a, b) => b[1] - a[1]).slice(0, 10);
       if (sorted.length === 0) return safeReply(interaction, 'No points data available yet.');
       const desc = sorted.map(([uid, p], i) => `${i + 1}. <@${uid}> — **${p.toLocaleString()}** pts`).join('\n');
-      const embed = new EmbedBuilder().setColor('#FEE75C').setTitle(`🏆 Points Leaderboard — ${guild.name}`).setDescription(desc).setTimestamp();
+      const embed = new EmbedBuilder().setColor(THEME_COLORS.WARNING).setTitle(`🏆 Points Leaderboard — ${guild.name}`).setDescription(desc).setTimestamp();
       return safeReply(interaction, { embeds: [embed] });
     }
   }
@@ -3878,7 +3879,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       ];
       const answer = answers[Math.floor(Math.random() * answers.length)];
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('🎱 Magic 8-Ball')
         .addFields(
           { name: 'Question', value: question },
@@ -3952,7 +3953,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (entries.length === 0) return safeReply(interaction, '🏆 Point leaderboard is currently empty.', false);
       const desc = entries.map(([uId, pts], i) => `${i + 1}. <@${uId}> — **${pts.toLocaleString()}** pts`).join('\n');
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle(`🏆 Points Leaderboard — ${guild.name}`)
         .setDescription(desc)
         .setTimestamp();
@@ -3982,7 +3983,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
     if (sub === 'view') {
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`⚙️ Master Server Config — ${guild.name}`)
         .addFields(
           { name: 'Welcome System', value: `Enabled: ${config.welcome?.enabled ? '✅' : '❌'}\nChannel: ${config.welcome?.channelId ? `<#${config.welcome.channelId}>` : '*None*'}`, inline: true },
@@ -4046,7 +4047,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (entries.length === 0) return safeReply(interaction, '🎂 No birthdays registered on this server yet.');
       const list = entries.map(([uId, b]) => `• <@${uId}> — **${months[b.month - 1]} ${b.day}**`).join('\n');
       const embed = new EmbedBuilder()
-        .setColor('#EB459E')
+        .setColor(THEME_COLORS.MUTED_SILVER)
         .setTitle(`🎂 Registered Birthdays — ${guild.name}`)
         .setDescription(list)
         .setTimestamp();
@@ -4151,7 +4152,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
         .map(([k, v]) => `• **${k.toUpperCase()}**: ${v ? '🟢 Enabled' : '🔴 Disabled'}`)
         .join('\n');
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('📦 Feature Modules Master Matrix')
         .setDescription(list)
         .setTimestamp();
@@ -4174,7 +4175,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     );
 
     const embed = new EmbedBuilder()
-      .setColor('#FEE75C')
+      .setColor(THEME_COLORS.WARNING)
       .setTitle(`⚡ Rapid Moderation Panel: ${target.tag || target.username}`)
       .setThumbnail(target.displayAvatarURL ? target.displayAvatarURL() : null)
       .addFields(
@@ -4194,11 +4195,11 @@ async function _dispatchCommandInner(interaction, context = {}) {
     const target = interaction.options.getUser('user', true);
 
     const actions = {
-      hug: { text: `🤗 <@${user.id}> gives <@${target.id}> a warm, comforting hug!`, color: '#EB459E' },
-      pat: { text: `💆 <@${user.id}> gently pats <@${target.id}> on the head. Good job!`, color: '#57F287' },
-      slap: { text: `💥 <@${user.id}> dramatically slaps <@${target.id}>! Ouch!`, color: '#ED4245' },
-      highfive: { text: `✋ <@${user.id}> and <@${target.id}> share a crisp high-five!`, color: '#FEE75C' },
-      wave: { text: `👋 <@${user.id}> waves happily at <@${target.id}>!`, color: '#5865F2' },
+      hug: { text: `🤗 <@${user.id}> gives <@${target.id}> a warm, comforting hug!`, color: THEME_COLORS.MUTED_SILVER },
+      pat: { text: `💆 <@${user.id}> gently pats <@${target.id}> on the head. Good job!`, color: THEME_COLORS.SUCCESS },
+      slap: { text: `💥 <@${user.id}> dramatically slaps <@${target.id}>! Ouch!`, color: THEME_COLORS.DANGER },
+      highfive: { text: `✋ <@${user.id}> and <@${target.id}> share a crisp high-five!`, color: THEME_COLORS.WARNING },
+      wave: { text: `👋 <@${user.id}> waves happily at <@${target.id}>!`, color: THEME_COLORS.SILVER },
     };
 
     const chosen = actions[sub] || actions.wave;
@@ -4226,7 +4227,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       if (hasDefaultAvatar) riskScore += 25;
 
       const riskLevel = riskScore >= 50 ? '🚨 HIGH / CRITICAL' : riskScore >= 25 ? '⚠️ MEDIUM' : '🟢 LOW / SAFE';
-      const color = riskScore >= 50 ? '#ED4245' : riskScore >= 25 ? '#FEE75C' : '#57F287';
+      const color = riskScore >= 50 ? THEME_COLORS.DANGER : riskScore >= 25 ? THEME_COLORS.WARNING : THEME_COLORS.SUCCESS;
 
       const embed = new EmbedBuilder()
         .setColor(color)
@@ -4255,7 +4256,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
 
       const isVpn = data.proxy || data.hosting;
       const embed = new EmbedBuilder()
-        .setColor(isVpn ? '#ED4245' : '#57F287')
+        .setColor(isVpn ? THEME_COLORS.DANGER : THEME_COLORS.SUCCESS)
         .setTitle(`🌐 IP & VPN Intelligence: ${ip}`)
         .addFields(
           { name: 'Country / City', value: `${data.country || 'Unknown'}, ${data.city || 'Unknown'}`, inline: true },
@@ -4324,7 +4325,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     }
 
     const embed = new EmbedBuilder()
-      .setColor('#5865F2')
+      .setColor(THEME_COLORS.SILVER)
       .setTitle(`🎵 Lyrics: ${title}`)
       .setDescription(lyrics.slice(0, 4000))
       .setFooter({ text: 'Powered by LRCLIB Open Lyrics Database' })
@@ -4367,7 +4368,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
       let list = entries.map((it, i) => `${i + 1}. **[${it.type?.toUpperCase() || 'FEED'}]** \`${it.id}\` ➜ <#${it.channelId}>`).join('\n');
       if (list.length > 4000) list = list.slice(0, 3990) + '...';
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle(`📡 External Integrations — ${guild.name}`)
         .setDescription(list || '*No active integrations*')
         .setFooter({ text: `${config.integrations.length} total integration(s)` })

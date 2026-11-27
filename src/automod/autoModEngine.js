@@ -2,6 +2,7 @@ const { PermissionsBitField, EmbedBuilder } = require('discord.js');
 const { getGuildConfig, saveGuildConfig } = require('../config/guildConfig');
 const { logAutoMod, resolveLogChannel } = require('../logging/loggerService');
 const { countEmojis, redactSecrets } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 // ── Smart Anti-Phishing Pattern Library ──────────────────────────────────────
 // Covers: fake Nitro, typo-squatted Discord domains, free Steam gift scams,
@@ -204,8 +205,8 @@ async function applyAutoModPunishment(member, actionType, reason, message = null
 
   // Log incident to #automod-logs
   const embed = new EmbedBuilder()
-    .setColor(punishmentSucceeded ? '#ED4245' : '#FEE75C')
-    .setTitle(punishmentSucceeded ? '🤖 AutoMod Action Enforced' : '⚠️ AutoMod Triggered (Action Incomplete)')
+    .setColor(punishmentSucceeded ? THEME_COLORS.DANGER : THEME_COLORS.WARNING)
+    .setTitle(punishmentSucceeded ? `${THEME_SYMBOLS.BRAND} AUTOMOD ACTION ENFORCED` : `${THEME_SYMBOLS.BRAND} AUTOMOD TRIGGERED (ACTION INCOMPLETE)`)
     .addFields(
       { name: 'Target User', value: `${member.user?.tag || member.id} (<@${member.id}>)`, inline: true },
       { name: 'Channel', value: message?.channel ? `<#${message.channel.id}>` : 'Unknown', inline: true },
@@ -407,8 +408,8 @@ async function processMemberJoin(member) {
         } catch (_) {}
       }
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
-        .setTitle('🛡️ Alt Account Intercepted')
+        .setColor(THEME_COLORS.DANGER)
+        .setTitle(`${THEME_SYMBOLS.BRAND} ALT ACCOUNT INTERCEPTED`)
         .setDescription(`**User:** ${member.user.tag} (\`${member.id}\`)\n**Account Age:** ${ageDays} days\n**Minimum Allowed:** ${minDays} days\n**Action:** ${kickSuccess ? 'Kicked' : 'Kick Failed (Hierarchy/Permissions)'}`)
         .setTimestamp();
       await logAutoMod(guild, embed);
@@ -432,8 +433,8 @@ async function processMemberJoin(member) {
       await engageEmergencyLockdown(guild, 'AutoMod Anti-Raid System', 'AutoMod Anti-Raid Join Flood Triggered').catch(() => {});
 
       const embed = new EmbedBuilder()
-        .setColor('#FF0000')
-        .setTitle('🚨 RAID DETECTED — AUTOMATIC LOCKDOWN ENGAGED!')
+        .setColor(THEME_COLORS.DANGER)
+        .setTitle(`${THEME_SYMBOLS.BRAND} RAID DETECTED — AUTOMATIC LOCKDOWN ENGAGED`)
         .setDescription(`**${joins.length}** accounts joined within ${win / 1000} seconds.\nServer lockdown has been activated automatically to secure all channels.`)
         .setTimestamp();
       await logAutoMod(guild, embed);

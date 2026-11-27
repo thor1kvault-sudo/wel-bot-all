@@ -1,5 +1,7 @@
 'use strict';
 
+const { THEME_HEX } = require('../utils/embedTheme');
+
 /**
  * Pre-compiled static help catalog & select options
  * Designed for sub-millisecond, zero-allocation command execution in /help.
@@ -7,26 +9,27 @@
 
 const STATIC_HELP_CATEGORIES = {
   overview: {
-    emoji: '🏠',
+    emoji: '◈',
     label: 'Overview',
-    title: '🏠 THOR APEX — All-in-One Command Centre',
+    title: '◈ THOR APEX — BLACK CHROME COMMAND CENTRE',
     description:
-      '**THOR APEX** is a production-grade, all-in-one Discord bot with **80+ commands** spanning security, moderation, music, welcome, utility, fun and more.\n\n' +
-      '**Use the dropdown menu below to explore each category in detail.**\n\n' +
-      '📁 **Command Categories:**\n' +
-      '> ⚖️ **Moderation** — Warn, timeout, kick, ban, purge & more\n' +
-      '> 🛡️ **Security & Anti-Nuke** — Real-time nuke interception & lockdown\n' +
-      '> 🤖 **AutoMod** — 12 detection filters with custom punishments\n' +
-      '> 📋 **Server Logs** — 14 dedicated event log channels\n' +
-      '> 🎉 **Welcome & Goodbye** — Custom welcome cards & departure messages\n' +
-      '> 🎵 **Music** — Full music player, queue, radio & Spotify\n' +
-      '> 🔧 **Utility & Info** — Ping, uptime, botinfo, userinfo\n' +
-      '> 🎮 **Fun & Roleplay** — Minigames, dice, 8-ball, roleplay actions\n' +
-      '> 💎 **Economy & Badges** — Points, leaderboard & member badges\n' +
-      '> 🌐 **Integrations** — YouTube, Twitch & GitHub alerts\n' +
-      '> ⚙️ **Admin & Config** — Server config, modules, maintenance\n' +
-      '> 🚀 **Advanced** — AFK, birthdays, translate, VPN check & more',
-    color: '#5865F2',
+      '━━━━━━━━━━━━━━━━━━\n' +
+      '**THOR APEX** — Production-grade Discord security, moderation, logging, welcome, and audio system with **100 commands**.\n' +
+      '━━━━━━━━━━━━━━━━━━\n' +
+      '**Select a category below to inspect commands.**\n\n' +
+      '▪ **Moderation** — Warn, timeout, kick, ban, purge & QuickMod\n' +
+      '▪ **Security & Anti-Nuke** — Real-time nuke interception, Panic Mode & Lockdown\n' +
+      '▪ **AutoMod** — 12 detection filters with custom punishments\n' +
+      '▪ **Server Logs** — 15 dedicated event log channels\n' +
+      '▪ **Welcome & Goodbye** — Custom welcome cards & departure messages\n' +
+      '▪ **Music** — High-fidelity player, queue, radio, 24/7 & Spotify\n' +
+      '▪ **Utility & Info** — Ping, uptime, botinfo, userinfo & performance\n' +
+      '▪ **Fun & Roleplay** — Minigames, dice, 8-ball, roleplay actions\n' +
+      '▪ **Economy & Badges** — Points, leaderboard & member badges\n' +
+      '▪ **Integrations** — YouTube, Twitch & GitHub alerts\n' +
+      '▪ **Admin & Config** — Server config, modules, maintenance\n' +
+      '▪ **Advanced** — AFK, birthdays, translate, VPN check & more',
+    color: THEME_HEX.SILVER,
   },
   moderation: {
     emoji: '⚖️',
@@ -49,7 +52,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/nick` — Change a member\'s nickname\n' +
       '`/modlogs` — View moderation history for a member\n' +
       '`/quickmod` — Launch rapid one-click moderation panel',
-    color: '#FEE75C',
+    color: THEME_HEX.WARNING,
   },
   security: {
     emoji: '🛡️',
@@ -76,7 +79,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/quarantine` — View and manage quarantined members (status/release)\n' +
       '`/raidmode` — Manual rapid raid defense countermeasures\n' +
       '`/vpncheck` — Analyze account risk score or lookup IP flags',
-    color: '#ED4245',
+    color: THEME_HEX.DANGER,
   },
   automod: {
     emoji: '🤖',
@@ -100,7 +103,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/altdetection` — Toggle new / unverified account detection\n' +
       '`/wordfilter` — Toggle profanity and word blacklist filter\n\n' +
       '**12 Automated Detection Filters:** Anti-Spam, Duplicate Messages, Mention Spam, @everyone Ping, Discord Invites, External Links, NSFW Links, Word Blacklist, Caps Lock, Emoji Spam, Alt Account Detection, Anti-Raid',
-    color: '#57F287',
+    color: THEME_HEX.SUCCESS,
   },
   logs: {
     emoji: '📋',
@@ -113,7 +116,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/logs test` — Send test embeds to all configured log channels\n' +
       '`/logs disable` — Disable logging for a category or all\n\n' +
       '**14 Dedicated Channels:** Member, Message, Moderation, Security, Anti-Nuke, AutoMod, Role, Channel, Voice, Server Settings, Invite, Webhook, Bot, Welcome',
-    color: '#5865F2',
+    color: THEME_HEX.SILVER,
   },
   welcome: {
     emoji: '🎉',
@@ -135,7 +138,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/setwelcome` `/setleave` `/setrules` `/setroles` `/setgeneral` `/setfun`\n' +
       '`/setedit` `/setgaming` `/setwelcomecolor` `/setwelcometext`\n' +
       '`/setbanner` `/setlogo` `/serverbanner` `/setleavetext` `/setautorole`',
-    color: '#EB459E',
+    color: THEME_HEX.MUTED_SILVER,
   },
   music: {
     emoji: '🎵',
@@ -174,7 +177,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/musicupdate logs` — View playback incidents & self-healing logs\n' +
       '`/musicupdate repair` — Reinitialize & repair music subsystem\n' +
       '`/musicupdate apply` — Review update status & deployment info',
-    color: '#1DB954',
+    color: THEME_HEX.CHROME_WHITE,
   },
   utility: {
     emoji: '🔧',
@@ -193,7 +196,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/invitetop` — Top inviters leaderboard\n' +
       '`/translate` — Translate text into another language\n' +
       '`/panel` — Open the THOR APEX interactive admin control centre',
-    color: '#5865F2',
+    color: THEME_HEX.SILVER,
   },
   fun: {
     emoji: '🎮',
@@ -211,7 +214,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/roleplay slap` — Playfully slap a member\n' +
       '`/roleplay highfive` — High five a member\n' +
       '`/roleplay wave` — Wave hello to a member',
-    color: '#EB459E',
+    color: THEME_HEX.MUTED_SILVER,
   },
   economy: {
     emoji: '💎',
@@ -228,7 +231,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/badge give` — Award a custom badge to a member (🏆 ⭐ 🛡️ 💎)\n' +
       '`/badge remove` — Remove a badge from a member\n' +
       '`/badge list` — View all badges of a member',
-    color: '#FEE75C',
+    color: THEME_HEX.WARNING,
   },
   integrations: {
     emoji: '🌐',
@@ -241,7 +244,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/integration list` — List active external integrations\n' +
       '`/integration remove` — Remove an external integration\n\n' +
       '**Feeds are sent to your chosen existing text channels — no extra channels created!**',
-    color: '#7289DA',
+    color: THEME_HEX.INFO,
   },
   admin: {
     emoji: '⚙️',
@@ -268,7 +271,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/devmode simulate` — Simulate security workflows safely\n' +
       '`/dm user` — Send official staff DM to a user\n' +
       '`/dm role` — Send official DM to all members of a role',
-    color: '#99AAB5',
+    color: THEME_HEX.STEEL_BORDER,
   },
   advanced: {
     emoji: '🚀',
@@ -289,7 +292,7 @@ const STATIC_HELP_CATEGORIES = {
       '`/serverstat setup` — Setup voice stat counter channels\n' +
       '`/serverstat update` — Refresh voice stat counters now\n' +
       '`/serverstat disable` — Remove voice stat channels',
-    color: '#9B59B6',
+    color: THEME_HEX.STEEL_BORDER,
   },
 };
 

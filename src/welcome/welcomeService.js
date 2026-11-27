@@ -2,6 +2,7 @@ const { EmbedBuilder, PermissionsBitField } = require('discord.js');
 const { getGuildConfig, saveGuildConfig } = require('../config/guildConfig');
 const { logWelcome } = require('../logging/loggerService');
 const { redactSecrets } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 /**
  * Safely parses string placeholders without crashing on missing data
@@ -79,8 +80,9 @@ function buildWelcomeMessage(member, guild, inviterData = null) {
   }
 
   const embed = new EmbedBuilder()
-    .setColor(w.embedColor || '#FF0000')
-    .setDescription(lines.join('\n'));
+    .setColor(w.embedColor || THEME_COLORS.SILVER)
+    .setDescription(lines.join('\n'))
+    .setFooter({ text: THEME_FOOTER });
 
   // Header / Author with TX server icon
   const logoUrl = w.logoUrl || guild?.iconURL?.({ size: 1024, forceStatic: false });
@@ -128,9 +130,9 @@ function buildGoodbyeMessage(member, guild) {
   }
 
   const embed = new EmbedBuilder()
-    .setColor(gb.embedColor || '#ED4245')
-    .setTitle(`Member Left — ${serverName}`)
-    .setDescription(`### ${renderedText}`)
+    .setColor(gb.embedColor || THEME_COLORS.DANGER)
+    .setTitle(`${THEME_SYMBOLS.BRAND} MEMBER LEFT — ${serverName}`)
+    .setDescription(`${THEME_SYMBOLS.DIVIDER}\n### ${renderedText}`)
     .setTimestamp();
 
   const av = user?.displayAvatarURL?.({ size: 256, forceStatic: false });
@@ -179,13 +181,13 @@ async function handleMemberJoin(member, inviterData = null) {
     if (!perms || !perms.has(PermissionsBitField.Flags.ViewChannel) || !perms.has(PermissionsBitField.Flags.SendMessages)) {
       const errMsg = `Bot lacks ViewChannel or SendMessages permissions in #${targetChannel.name} (${guild.name}).`;
       console.warn(`[Welcome Error] ${errMsg}`);
-      await logWelcome(guild, new EmbedBuilder().setColor('#ED4245').setTitle('⚠️ Welcome Delivery Failed').setDescription(errMsg).setTimestamp());
+      await logWelcome(guild, new EmbedBuilder().setColor(THEME_COLORS.DANGER).setTitle(`${THEME_SYMBOLS.BRAND} WELCOME DELIVERY FAILED`).setDescription(errMsg).setFooter({ text: THEME_FOOTER }).setTimestamp());
       return { success: false, reason: errMsg };
     }
     if (config.welcome.useEmbed && !perms.has(PermissionsBitField.Flags.EmbedLinks)) {
       const errMsg = `Bot lacks EmbedLinks permission in #${targetChannel.name} (${guild.name}).`;
       console.warn(`[Welcome Error] ${errMsg}`);
-      await logWelcome(guild, new EmbedBuilder().setColor('#ED4245').setTitle('⚠️ Welcome Delivery Warning').setDescription(errMsg).setTimestamp());
+      await logWelcome(guild, new EmbedBuilder().setColor(THEME_COLORS.WARNING).setTitle(`${THEME_SYMBOLS.BRAND} WELCOME DELIVERY WARNING`).setDescription(errMsg).setFooter({ text: THEME_FOOTER }).setTimestamp());
     }
   }
 
@@ -194,12 +196,12 @@ async function handleMemberJoin(member, inviterData = null) {
   try {
     await targetChannel.send(payload);
     // Log success
-    await logWelcome(guild, new EmbedBuilder().setColor('#57F287').setTitle('🎉 Welcome Message Delivered').setDescription(`Sent welcome card for **${member.user?.tag || member.id}** in <#${targetChannel.id}>`).setTimestamp());
+    await logWelcome(guild, new EmbedBuilder().setColor(THEME_COLORS.SUCCESS).setTitle(`${THEME_SYMBOLS.BRAND} WELCOME MESSAGE DELIVERED`).setDescription(`Sent welcome card for **${member.user?.tag || member.id}** in <#${targetChannel.id}>`).setFooter({ text: THEME_FOOTER }).setTimestamp());
     return { success: true, channelId: targetChannel.id };
   } catch (err) {
     const errMsg = `Failed to send welcome message: ${err.message}`;
     console.error(redactSecrets(`[Welcome Error] ${errMsg}`));
-    await logWelcome(guild, new EmbedBuilder().setColor('#ED4245').setTitle('❌ Welcome Send Error').setDescription(errMsg).setTimestamp());
+    await logWelcome(guild, new EmbedBuilder().setColor(THEME_COLORS.DANGER).setTitle(`${THEME_SYMBOLS.BRAND} WELCOME SEND ERROR`).setDescription(errMsg).setFooter({ text: THEME_FOOTER }).setTimestamp());
     return { success: false, reason: errMsg };
   }
 }

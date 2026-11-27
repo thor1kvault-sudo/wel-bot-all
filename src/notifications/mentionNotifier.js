@@ -24,6 +24,7 @@ const {
 } = require('discord.js');
 const { getGuildConfig } = require('../config/guildConfig');
 const { redactSecrets } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS } = require('../utils/embedTheme');
 
 // Rate limiting in-memory tracking
 // recipientId -> [timestamps]
@@ -168,18 +169,20 @@ async function handleMentionNotification(message, client, options = {}) {
   const channelName = message.channel?.name ? `#${message.channel.name}` : 'Private Channel';
   const messageUrl = message.url || `https://discord.com/channels/${message.guild.id}/${message.channel?.id}/${message.id}`;
 
-  // 5. Construct notification embed
+  // 5. Construct Black Chrome notification embed
   const embed = new EmbedBuilder()
-    .setColor('#5865F2')
+    .setColor(THEME_COLORS.SILVER)
     .setAuthor({
-      name: `${message.guild.name} — Mention Alert`,
+      name: `${THEME_SYMBOLS.BRAND} ${message.guild.name} — MENTION ALERT`,
       iconURL: message.guild.iconURL({ dynamic: true, size: 64 }) || undefined,
     })
     .setTitle('⚡ You were mentioned!')
     .setDescription(
-      `**Server:** ${message.guild.name}\n` +
-      `**Mentioned by:** **${message.author.username || message.author.tag}** (<@${message.author.id}>)\n` +
-      `**Channel:** ${channelName}\n\n` +
+      `${THEME_SYMBOLS.DIVIDER}\n` +
+      `${THEME_SYMBOLS.BULLET} **Server:** ${message.guild.name}\n` +
+      `${THEME_SYMBOLS.BULLET} **Mentioned by:** **${message.author.username || message.author.tag}** (<@${message.author.id}>)\n` +
+      `${THEME_SYMBOLS.BULLET} **Channel:** ${channelName}\n` +
+      `${THEME_SYMBOLS.DIVIDER}\n` +
       `**Message:**\n> ${snippet.replace(/\n/g, '\n> ')}`
     )
     .addFields({
@@ -187,7 +190,7 @@ async function handleMentionNotification(message, client, options = {}) {
       value: `[Click here to view original message](${messageUrl})`,
     })
     .setFooter({
-      text: 'THOR APEX • Mention Notification System',
+      text: 'THOR APEX • BLACK CHROME MENTION SYSTEM',
       iconURL: client?.user?.displayAvatarURL ? client.user.displayAvatarURL({ size: 32 }) : undefined,
     })
     .setTimestamp(message.createdAt || new Date());

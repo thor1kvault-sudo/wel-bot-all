@@ -12,6 +12,7 @@ const {
   GuildVerificationLevel,
 } = require('discord.js');
 const { getGuildConfig, saveGuildConfig } = require('../config/guildConfig');
+const { THEME_COLORS, THEME_SYMBOLS } = require('../utils/embedTheme');
 
 /**
  * High-Security Suite for THOR APEX
@@ -85,10 +86,10 @@ async function scanWebhooks(guild, member) {
   }
 
   const embed = new EmbedBuilder()
-    .setTitle(`🎣 Webhook Security Audit — ${guild.name}`)
-    .setColor(rogueCount > 0 ? '#ED4245' : '#57F287')
+    .setTitle(`${THEME_SYMBOLS.BRAND} WEBHOOK SECURITY AUDIT — ${guild.name}`)
+    .setColor(rogueCount > 0 ? THEME_COLORS.DANGER : THEME_COLORS.SUCCESS)
     .setTimestamp()
-    .setFooter({ text: 'THOR APEX High-Security Suite • Zero Extra Channels' });
+    .setFooter({ text: 'THOR APEX • BLACK CHROME SECURITY SUITE' });
 
   if (analyzed.length === 0) {
     embed.setDescription('✅ **Zero webhooks found in this server.** Your server has no active webhook attack surface.');
@@ -217,14 +218,14 @@ function evaluateSecurityPosture(guild) {
     checks.push({ status: 'FAIL', score: '+0/15', text: 'AutoMod Engine is currently **DISABLED**' });
   }
 
-  // Assign grade
+  // Assign grade (Black Chrome semantic palette)
   let grade = 'F';
-  let color = '#ED4245';
-  if (score >= 90) { grade = 'A+ (Optimal)'; color = '#57F287'; }
-  else if (score >= 80) { grade = 'A (Strong)'; color = '#57F287'; }
-  else if (score >= 70) { grade = 'B (Good)'; color = '#FEE75C'; }
-  else if (score >= 50) { grade = 'C (Fair)'; color = '#E67E22'; }
-  else if (score >= 35) { grade = 'D (Vulnerable)'; color = '#ED4245'; }
+  let color = THEME_COLORS.DANGER;
+  if (score >= 90) { grade = 'A+ (Optimal)'; color = THEME_COLORS.SUCCESS; }
+  else if (score >= 80) { grade = 'A (Strong)'; color = THEME_COLORS.SUCCESS; }
+  else if (score >= 70) { grade = 'B (Good)'; color = THEME_COLORS.INFO; }
+  else if (score >= 50) { grade = 'C (Fair)'; color = THEME_COLORS.WARNING; }
+  else if (score >= 35) { grade = 'D (Vulnerable)'; color = THEME_COLORS.DANGER; }
 
   const checklistText = checks.map(c => {
     const icon = c.status === 'PASS' ? '✅' : c.status === 'WARN' ? '⚠️' : c.status === 'FAIL' ? '❌' : 'ℹ️';
@@ -232,14 +233,16 @@ function evaluateSecurityPosture(guild) {
   }).join('\n');
 
   const embed = new EmbedBuilder()
-    .setTitle(`🛡️ Server Security Posture Rating — ${guild.name}`)
+    .setTitle(`${THEME_SYMBOLS.BRAND} SECURITY POSTURE RATING — ${guild.name}`)
     .setColor(color)
     .setDescription(
-      `### Overall Security Rating: **${score} / 100** [${grade}]\n\n` +
-      `**Evaluation Checklist:**\n${checklistText}\n\n` +
+      `### Overall Security Rating: **${score} / 100** [${grade}]\n` +
+      `${THEME_SYMBOLS.DIVIDER}\n` +
+      `**EVALUATION CHECKLIST**\n${checklistText}\n` +
+      `${THEME_SYMBOLS.DIVIDER}\n` +
       `> *Rating is calculated dynamically from Discord guild settings and THOR APEX real-time defense posture.*`
     )
-    .setFooter({ text: 'THOR APEX Security Engine • Zero Extra Channels' })
+    .setFooter({ text: 'THOR APEX • BLACK CHROME SECURITY ENGINE' })
     .setTimestamp();
 
   const components = [];
@@ -308,8 +311,8 @@ async function handlePanicMode(guild, actor, action = 'activate') {
     const active = !!config.security?.panicMode?.active;
     const snap = config.security?.panicMode;
     const embed = new EmbedBuilder()
-      .setTitle(`🚨 Emergency Panic Mode Status — ${guild.name}`)
-      .setColor(active ? '#ED4245' : '#57F287')
+      .setTitle(`${THEME_SYMBOLS.BRAND} EMERGENCY PANIC MODE STATUS — ${guild.name}`)
+      .setColor(active ? THEME_COLORS.DANGER : THEME_COLORS.SUCCESS)
       .setDescription(
         active
           ? `⚠️ **PANIC MODE IS CURRENTLY ACTIVE**\n` +
@@ -388,8 +391,8 @@ async function handlePanicMode(guild, actor, action = 'activate') {
     saveGuildConfig(guild.id, config);
 
     const embed = new EmbedBuilder()
-      .setTitle(`🚨 Emergency Panic Mode ACTIVATED — ${guild.name}`)
-      .setColor('#ED4245')
+      .setTitle(`${THEME_SYMBOLS.BRAND} EMERGENCY PANIC MODE ACTIVATED — ${guild.name}`)
+      .setColor(THEME_COLORS.DANGER)
       .setDescription(
         `### All Administrative Permissions Quarantined\n\n` +
         `• **Target:** Suspended dangerous permissions (` +
@@ -441,8 +444,8 @@ async function handlePanicMode(guild, actor, action = 'activate') {
     saveGuildConfig(guild.id, config);
 
     const embed = new EmbedBuilder()
-      .setTitle(`🔓 Emergency Panic Mode LIFTED — ${guild.name}`)
-      .setColor('#57F287')
+      .setTitle(`${THEME_SYMBOLS.BRAND} EMERGENCY PANIC MODE LIFTED — ${guild.name}`)
+      .setColor(THEME_COLORS.SUCCESS)
       .setDescription(
         `### Permissions Successfully Restored\n\n` +
         `• Restored **${restored}** role(s) to original snapshot permissions.\n` +

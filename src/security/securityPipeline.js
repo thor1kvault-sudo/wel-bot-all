@@ -1,6 +1,7 @@
 const { PermissionsBitField, AuditLogEvent, EmbedBuilder } = require('discord.js');
 const { getGuildConfig, saveGuildConfigAsync } = require('../config/guildConfig');
 const { redactSecrets } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 /**
  * THOR APEX Ultra-Fast Centralized Security Pipeline (Phase 2 & 9)
@@ -357,8 +358,8 @@ async function executeContainment(guild, actor, actionName, detectionDetails, op
     try {
       const { logAntiNuke, logSecurity } = require('../logging/loggerService');
       const alertEmbed = new EmbedBuilder()
-        .setColor(actionSuccess ? '#FF0000' : '#FEE75C')
-        .setTitle('🚨 SECURITY BREACH INTERCEPTED!')
+        .setColor(actionSuccess ? THEME_COLORS.DANGER : THEME_COLORS.WARNING)
+        .setTitle(`${THEME_SYMBOLS.BRAND} SECURITY BREACH INTERCEPTED`)
         .setDescription(`An unauthorized destructive action burst was intercepted and contained.`)
         .addFields(
           { name: '👤 Offending Actor', value: `${actor.tag || actor.id} (\`${actor.id}\`)`, inline: true },
@@ -472,8 +473,8 @@ async function processSecurityPipelineEvent(eventData) {
     try {
       const { logSecurity } = require('../logging/loggerService');
       const unvEmbed = new EmbedBuilder()
-        .setColor('#FEE75C')
-        .setTitle('⚠️ UNVERIFIED SECURITY EVENT DETECTED')
+        .setColor(THEME_COLORS.WARNING)
+        .setTitle(`${THEME_SYMBOLS.BRAND} UNVERIFIED SECURITY EVENT DETECTED`)
         .setDescription(`A threshold burst for **${actionLabel}** occurred, but the executor could not be verified with high certainty via audit logs.`)
         .addFields(
           { name: '⚔️ Action', value: actionLabel, inline: true },

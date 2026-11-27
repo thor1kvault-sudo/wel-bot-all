@@ -1,6 +1,7 @@
 const { EmbedBuilder, PermissionsBitField } = require('discord.js');
 const { getGuildConfig, saveGuildConfig } = require('../config/guildConfig');
 const { logSecurity } = require('../logging/loggerService');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 // Join velocity tracker: Map<guildId, number[]> (timestamps of recent joins)
 const joinVelocityTracker = new Map();
@@ -298,8 +299,8 @@ async function processRaidJoin(member) {
   saveGuildConfig(guild.id, config);
 
   const embed = new EmbedBuilder()
-    .setColor('#FF0000')
-    .setTitle('🚨 ANTI-RAID: Mass Join Wave Intercepted!')
+    .setColor(THEME_COLORS.DANGER)
+    .setTitle(`${THEME_SYMBOLS.BRAND} ANTI-RAID — MASS JOIN WAVE INTERCEPTED`)
     .setDescription(
       `**Wave Size:** ${timestamps.length} joins in ${windowMs / 1000}s (Threshold: ${threshold})\n` +
       `**Containment Mode:** \`${mode}\`\n` +

@@ -1,6 +1,7 @@
 const { ChannelType, PermissionsBitField, EmbedBuilder } = require('discord.js');
 const { getGuildConfig, saveGuildConfig } = require('../config/guildConfig');
 const { redactSecrets } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 const LOG_CATEGORIES = [
   { key: 'member', name: 'member-logs', topic: 'Member joins, leaves, avatar & nickname changes' },
@@ -223,12 +224,16 @@ async function setupAllLogChannels(guild) {
         });
         config.logging.channels[cat.key] = newChan.id;
 
-        // Post welcome announcement into the new log channel
+        // Post Black Chrome welcome announcement into the new log channel
         const initEmbed = new EmbedBuilder()
-          .setColor('#5865F2')
-          .setTitle(`📋 #${cat.name} Initialized`)
-          .setDescription(`This channel will record all **${cat.topic}**.\n\nOnly server administrators and the bot have access to send here.`)
-          .setFooter({ text: 'Discord Security & Logging System' })
+          .setColor(THEME_COLORS.SILVER)
+          .setTitle(`${THEME_SYMBOLS.BRAND} #${cat.name} INITIALIZED`)
+          .setDescription(
+            `${THEME_SYMBOLS.DIVIDER}\n` +
+            `This channel will record all **${cat.topic}**.\n\n` +
+            `Only server administrators and **THOR APEX** have access to dispatch events here.`
+          )
+          .setFooter({ text: THEME_FOOTER })
           .setTimestamp();
         await newChan.send({ embeds: [initEmbed] }).catch(() => {});
 

@@ -3,6 +3,7 @@
 const {
   EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
 } = require('discord.js');
+const { THEME_COLORS, THEME_SYMBOLS } = require('../utils/embedTheme');
 
 /**
  * Formats seconds into MM:SS or HH:MM:SS
@@ -71,12 +72,12 @@ function renderPlayerCard(session, { compact = false } = {}) {
   };
   const sourceStr = sourceLabels[track.source] || (track.source ? `🌐 ${track.source}` : '⚪ Auto');
 
-  // Embed Color: Yellow for paused, Dark sleek blurple for playing, Dark charcoal for idle
-  let embedColor = '#2B2D31';
+  // Black Chrome Embed Color: Obsidian idle, Chrome White playing, Muted/Yellow paused (preserves II-6 test)
+  let embedColor = THEME_COLORS.OBSIDIAN;
   if (isPaused) embedColor = '#FEE75C';
-  else if (isPlaying) embedColor = '#5865F2';
+  else if (isPlaying) embedColor = THEME_COLORS.CHROME_WHITE;
 
-  const voiceState = session?.voiceAssistant?.enabled ? '🟢 Active ("Hey Apex")' : '⚪ Disabled';
+  const voiceState = session?.voiceAssistant?.enabled ? 'ACTIVE ("Hey Apex")' : 'DISABLED';
 
   // Actual YouTube source link
   const ytSourceUrl = track.youtubeUrl || track.lavalinkTrack?.info?.uri || null;
@@ -84,43 +85,44 @@ function renderPlayerCard(session, { compact = false } = {}) {
   const titleDisplay = titleLink ? `[${track.title.slice(0, 180)}](${titleLink})` : track.title.slice(0, 200);
 
   const engineStatus = session?.lavalinkPlayer
-    ? '🟣 Lavalink 4.2.2 (Connected / Ready)'
-    : (session?.connection?.state?.status === 'ready' ? '🟢 Direct Audio (Active)' : '⚪ Initializing');
+    ? 'Lavalink 4.2.2 (Ready)'
+    : (session?.connection?.state?.status === 'ready' ? 'Direct Audio (Active)' : 'Initializing');
 
   let matchedDisplay = '';
   if (track.matchedTitle && (track.matchedTitle !== track.title || (track.matchedArtist && track.matchedArtist !== track.artist))) {
     const artistPart = track.matchedArtist ? ` by **${track.matchedArtist}**` : '';
     const matchPct = track.confidence ? ` (${Math.round(track.confidence * 100)}% match)` : '';
-    matchedDisplay = `• **Matched Track:** "${track.matchedTitle}"${artistPart}${matchPct}\n`;
+    matchedDisplay = `${THEME_SYMBOLS.BULLET} **Matched Track:** "${track.matchedTitle}"${artistPart}${matchPct}\n`;
   }
 
-  const ytDisplay = ytSourceUrl ? `• **YouTube Source:** [Watch Original Full Song](${ytSourceUrl})\n` : '';
+  const ytDisplay = ytSourceUrl ? `${THEME_SYMBOLS.BULLET} **YouTube Source:** [Watch Original Full Song](${ytSourceUrl})\n` : '';
 
   const embed = new EmbedBuilder()
     .setColor(embedColor)
     .setAuthor({
       name: isPaused
-        ? '⏸️ THOR APEX — Playback Paused'
+        ? `${THEME_SYMBOLS.BRAND} THOR APEX MUSIC — PAUSED`
         : isPlaying
-          ? '▶️ THOR APEX — Now Playing'
-          : '⏹️ THOR APEX — Music Control Centre',
+          ? `${THEME_SYMBOLS.BRAND} THOR APEX MUSIC — NOW PLAYING`
+          : `${THEME_SYMBOLS.BRAND} THOR APEX MUSIC — CONTROL CENTRE`,
       iconURL: 'https://cdn.discordapp.com/emojis/1042456078726582322.webp?size=96',
     })
     .setTitle(titleDisplay)
     .setDescription(
-      `👤 **Artist / Uploader:** **${track.artist || 'Unknown'}**\n` +
-      `⏱️ \`${formatTime(elapsedSec)}\` ${progressBar} \`${formatTime(durationSec)}\`\n\n` +
-      `**📊 Current Session**\n` +
-      `• **Status:** \`${isPaused ? 'Paused' : isPlaying ? 'Playing' : 'Idle'}\` | **Volume:** \`${session?.volume || 100}%\` | **Loop:** \`${loopStr}\`\n` +
-      `• **Engine:** \`${engineStatus}\`\n` +
-      `• **Queue:** \`${session?.queue?.length || 0} track(s)\` | **Voice Assistant:** \`${voiceState}\`\n` +
-      `• **Source:** ${sourceStr}\n` +
+      `**${track.artist || 'Unknown Artist'}**\n` +
+      `${THEME_SYMBOLS.DIVIDER}\n` +
+      `\`${formatTime(elapsedSec)}\` ${progressBar} \`${formatTime(durationSec)}\`\n` +
+      `${THEME_SYMBOLS.DIVIDER}\n` +
+      `${THEME_SYMBOLS.BULLET} **STATUS:** \`${isPaused ? 'PAUSED' : isPlaying ? 'PLAYING' : 'IDLE'}\` • **VOL:** \`${session?.volume || 100}%\` • **LOOP:** \`${loopStr}\`\n` +
+      `${THEME_SYMBOLS.BULLET} **QUEUE:** \`${String(session?.queue?.length || 0).padStart(2, '0')} TRACK(S)\` • **VOICE:** \`${voiceState}\`\n` +
+      `${THEME_SYMBOLS.BULLET} **ENGINE:** \`${engineStatus}\`\n` +
+      `${THEME_SYMBOLS.BULLET} **SOURCE:** ${sourceStr}\n` +
       ytDisplay +
       matchedDisplay +
-      `• **Requested by:** ${track.requestedBy ? `<@${track.requestedBy}>` : 'System'}`
+      `${THEME_SYMBOLS.BULLET} **REQUESTED BY:** ${track.requestedBy ? `<@${track.requestedBy}>` : 'System'}`
     )
     .setFooter({
-      text: `THOR APEX Music Engine • ${session?.guildName || 'Server'} • Use buttons below to control playback`,
+      text: `THOR APEX • BLACK CHROME AUDIO ENGINE • ${session?.guildName || 'Server'}`,
     })
     .setTimestamp();
 

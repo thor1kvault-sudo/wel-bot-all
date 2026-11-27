@@ -2,6 +2,7 @@ const { PermissionsBitField, EmbedBuilder } = require('discord.js');
 const { getGuildConfig, saveGuildConfig } = require('../config/guildConfig');
 const { logModeration } = require('../logging/loggerService');
 const { parseDuration, formatDuration, redactSecrets } = require('../utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('../utils/embedTheme');
 
 /**
  * Validates role and bot hierarchy before executing moderation action.
@@ -68,14 +69,15 @@ async function warnMember(guild, executor, targetUser, reason = 'No reason provi
   } catch (_) {}
 
   const embed = new EmbedBuilder()
-    .setColor('#FEE75C')
-    .setTitle('⚠️ Member Warned')
+    .setColor(THEME_COLORS.WARNING)
+    .setTitle(`${THEME_SYMBOLS.BRAND} MEMBER WARNED`)
     .addFields(
       { name: 'Target', value: `${targetUser.tag} (\`${targetUser.id}\`)`, inline: true },
       { name: 'Moderator', value: `${executor.tag} (<@${executor.id}>)`, inline: true },
       { name: 'Total Warnings', value: `${config.warnings[targetUser.id].length}`, inline: true },
       { name: 'Reason', value: reason }
     )
+    .setFooter({ text: THEME_FOOTER })
     .setTimestamp();
 
   await logModeration(guild, embed);
@@ -98,14 +100,15 @@ async function timeoutMember(guild, executor, targetMember, durationStr, reason 
     } catch (_) {}
 
     const embed = new EmbedBuilder()
-      .setColor('#FFA500')
-      .setTitle('⏳ Member Timed Out')
+      .setColor(THEME_COLORS.WARNING)
+      .setTitle(`${THEME_SYMBOLS.BRAND} MEMBER TIMED OUT`)
       .addFields(
         { name: 'Target', value: `${targetMember.user.tag} (\`${targetMember.id}\`)`, inline: true },
         { name: 'Moderator', value: `${executor.user.tag} (<@${executor.id}>)`, inline: true },
         { name: 'Duration', value: formatDuration(ms), inline: true },
         { name: 'Reason', value: reason }
       )
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(guild, embed);
@@ -122,13 +125,14 @@ async function untimeoutMember(guild, executor, targetMember, reason = 'Untimeou
   try {
     await targetMember.timeout(null, `${reason} (by ${executor.user.tag})`);
     const embed = new EmbedBuilder()
-      .setColor('#57F287')
-      .setTitle('⌛ Timeout Removed')
+      .setColor(THEME_COLORS.SUCCESS)
+      .setTitle(`${THEME_SYMBOLS.BRAND} TIMEOUT REMOVED`)
       .addFields(
         { name: 'Target', value: `${targetMember.user.tag} (\`${targetMember.id}\`)`, inline: true },
         { name: 'Moderator', value: `${executor.user.tag} (<@${executor.id}>)`, inline: true },
         { name: 'Reason', value: reason }
       )
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(guild, embed);
@@ -150,13 +154,14 @@ async function kickMember(guild, executor, targetMember, reason = 'No reason pro
     await targetMember.kick(`${reason} (by ${executor.user.tag})`);
 
     const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('🚫 Member Kicked')
+      .setColor(THEME_COLORS.DANGER)
+      .setTitle(`${THEME_SYMBOLS.BRAND} MEMBER KICKED`)
       .addFields(
         { name: 'Target', value: `${targetMember.user.tag} (\`${targetMember.id}\`)`, inline: true },
         { name: 'Moderator', value: `${executor.user.tag} (<@${executor.id}>)`, inline: true },
         { name: 'Reason', value: reason }
       )
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(guild, embed);
@@ -186,13 +191,14 @@ async function banMember(guild, executor, targetUser, reason = 'No reason provid
     });
 
     const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('⛔ Member Banned')
+      .setColor(THEME_COLORS.DANGER)
+      .setTitle(`${THEME_SYMBOLS.BRAND} MEMBER BANNED`)
       .addFields(
         { name: 'Target', value: `${targetUser.tag || targetUser.id} (\`${targetUser.id}\`)`, inline: true },
         { name: 'Moderator', value: `${executor.user.tag} (<@${executor.id}>)`, inline: true },
         { name: 'Reason', value: reason }
       )
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(guild, embed);
@@ -214,14 +220,15 @@ async function softbanMember(guild, executor, targetMember, reason = 'Softban (p
     await guild.bans.remove(targetMember.id, 'Softban unban');
 
     const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('🧹 Member Softbanned')
+      .setColor(THEME_COLORS.DANGER)
+      .setTitle(`${THEME_SYMBOLS.BRAND} MEMBER SOFTBANNED`)
       .setDescription(`Kicked and purged last 7 days of messages.`)
       .addFields(
         { name: 'Target', value: `${targetMember.user.tag} (\`${targetMember.id}\`)`, inline: true },
         { name: 'Moderator', value: `${executor.user.tag} (<@${executor.id}>)`, inline: true },
         { name: 'Reason', value: reason }
       )
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(guild, embed);
@@ -260,9 +267,10 @@ async function lockChannel(channel, executor, reason = 'Channel locked by staff'
     }, { reason });
 
     const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('🔒 Channel Locked')
-      .setDescription(`**Channel:** <#${channel.id}>\n**Moderator:** <@${executor.id}>\n**Reason:** ${reason}`)
+      .setColor(THEME_COLORS.DANGER)
+      .setTitle(`${THEME_SYMBOLS.BRAND} CHANNEL LOCKED`)
+      .setDescription(`${THEME_SYMBOLS.DIVIDER}\n${THEME_SYMBOLS.BULLET} **Channel:** <#${channel.id}>\n${THEME_SYMBOLS.BULLET} **Moderator:** <@${executor.id}>\n${THEME_SYMBOLS.BULLET} **Reason:** ${reason}`)
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(channel.guild, embed);
@@ -280,9 +288,10 @@ async function unlockChannel(channel, executor) {
     }, { reason: 'Channel unlocked by staff' });
 
     const embed = new EmbedBuilder()
-      .setColor('#57F287')
-      .setTitle('🔓 Channel Unlocked')
-      .setDescription(`**Channel:** <#${channel.id}>\n**Moderator:** <@${executor.id}>`)
+      .setColor(THEME_COLORS.SUCCESS)
+      .setTitle(`${THEME_SYMBOLS.BRAND} CHANNEL UNLOCKED`)
+      .setDescription(`${THEME_SYMBOLS.DIVIDER}\n${THEME_SYMBOLS.BULLET} **Channel:** <#${channel.id}>\n${THEME_SYMBOLS.BULLET} **Moderator:** <@${executor.id}>`)
+      .setFooter({ text: THEME_FOOTER })
       .setTimestamp();
 
     await logModeration(channel.guild, embed);

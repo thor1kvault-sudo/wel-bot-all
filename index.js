@@ -30,6 +30,7 @@ const {
 const { buildApplicationCommands } = require('./src/commands/commandRegistry');
 const { dispatchCommand } = require('./src/commands/commandDispatcher');
 const { redactSecrets, safeReply, isHex, formatDuration } = require('./src/utils/helpers');
+const { THEME_COLORS, THEME_SYMBOLS, THEME_FOOTER } = require('./src/utils/embedTheme');
 const {
   processRaidJoin, releaseAllQuarantine, releaseMember, getQuarantinedCount,
 } = require('./src/security/antiRaid');
@@ -721,7 +722,7 @@ async function startBot() {
       if (member.user.bot) {
         await handleAntiNukeEvent(guild, AuditLogEvent.BotAdd, 'botAdd', `Bot Added (${member.user.tag})`, member.id);
         const embed = new EmbedBuilder()
-          .setColor('#5865F2')
+          .setColor(THEME_COLORS.SILVER)
           .setTitle('🤖 Bot Joined Server')
           .setDescription(`**Bot:** ${member.user.tag} (\`${member.id}\`)\n**Timestamp:** <t:${Math.floor(Date.now() / 1000)}:R>`)
           .setTimestamp();
@@ -758,7 +759,7 @@ async function startBot() {
 
       // Log to #member-logs
       const joinLog = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('📥 Member Joined Server')
         .setDescription(`**User:** ${member.user.tag} (<@${member.id}>)\n**Account Created:** <t:${Math.floor(member.user.createdTimestamp / 1000)}:R>\n**Total Members:** **${guild.memberCount}**`)
         .setThumbnail(member.user.displayAvatarURL({ size: 256 }))
@@ -789,7 +790,7 @@ async function startBot() {
               } catch (_) {}
             }
             const kickEmbed = new EmbedBuilder()
-              .setColor('#FF6600')
+              .setColor(THEME_COLORS.WARNING)
               .setTitle('👢 Member Kicked')
               .setDescription(`**User:** ${user.tag || user.id} (\`${user.id}\`)\n**Moderator:** ${entry.executor?.tag || 'Unknown'} (<@${entry.executor?.id}>)\n**Reason:** ${entry.reason || 'None provided'}`)
               .setTimestamp();
@@ -803,7 +804,7 @@ async function startBot() {
 
       // Log to #member-logs
       const leaveLog = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('📤 Member Left Server')
         .setDescription(`**User:** ${user.tag || user.id} (<@${user.id}>)\n**Remaining Members:** **${guild.memberCount}**`)
         .setThumbnail(user.displayAvatarURL ? user.displayAvatarURL({ size: 256 }) : null)
@@ -919,7 +920,7 @@ async function startBot() {
     try {
       if (!message.guild || message.author?.bot) return;
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Message Deleted')
         .setDescription(`**Author:** ${message.author ? `${message.author.tag} (<@${message.author.id}>)` : 'Unknown'}\n**Channel:** <#${message.channel.id}>\n**Content:**\n${message.content || '*[Attachment / Embed]*'}`)
         .setTimestamp();
@@ -935,7 +936,7 @@ async function startBot() {
       await processMessage(newMessage);
 
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle('✏️ Message Edited')
         .setDescription(`**Author:** ${newMessage.author.tag} (<@${newMessage.author.id}>)\n**Channel:** <#${newMessage.channel.id}>\n**Before:** ${oldMessage.content || '*None*'}\n**After:** ${newMessage.content || '*None*'}`)
         .setTimestamp();
@@ -949,7 +950,7 @@ async function startBot() {
       if (!channel.guild) return;
       await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelCreate, 'channelCreate', `Channel Created (#${channel.name})`, channel.id);
       const embed = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('📁 Channel Created')
         .setDescription(`**Channel:** <#${channel.id}> (\`${channel.name}\`)\n**ID:** \`${channel.id}\``)
         .setTimestamp();
@@ -964,7 +965,7 @@ async function startBot() {
       if (!channel.guild) return;
       await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelDelete, 'channelDelete', `Channel Deleted (#${channel.name})`, channel.id);
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Channel Deleted')
         .setDescription(`**Channel Name:** #${channel.name}\n**ID:** \`${channel.id}\``)
         .setTimestamp();
@@ -979,7 +980,7 @@ async function startBot() {
       if (!newChannel.guild) return;
       await handleAntiNukeEvent(newChannel.guild, AuditLogEvent.ChannelUpdate, 'channelUpdate', `Channel Modified (#${newChannel.name})`, newChannel.id);
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle('⚙️ Channel Updated')
         .setDescription(`**Channel:** <#${newChannel.id}>\n**Old Name:** ${oldChannel.name}\n**New Name:** ${newChannel.name}`)
         .setTimestamp();
@@ -995,7 +996,7 @@ async function startBot() {
       if (!role.guild) return;
       await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleCreate, 'roleCreate', `Role Created (${role.name})`, role.id);
       const embed = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('🛡️ Role Created')
         .setDescription(`**Role:** <@&${role.id}> (\`${role.name}\`)\n**ID:** \`${role.id}\``)
         .setTimestamp();
@@ -1010,7 +1011,7 @@ async function startBot() {
       if (!role.guild) return;
       await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleDelete, 'roleDelete', `Role Deleted (${role.name})`, role.id);
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Role Deleted')
         .setDescription(`**Role Name:** ${role.name}\n**ID:** \`${role.id}\``)
         .setTimestamp();
@@ -1038,7 +1039,7 @@ async function startBot() {
         await handleAntiNukeEvent(newRole.guild, AuditLogEvent.RoleUpdate, 'dangerousPermGrant', `Dangerous Permissions Granted to Role (${newRole.name})`, newRole.id);
       }
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle('🛠️ Role Updated')
         .setDescription(`**Role:** <@&${newRole.id}> (\`${newRole.name}\`)${gained ? '\n⚠️ **Warning: Dangerous Administrative Permissions were added to this role!**' : ''}`)
         .setTimestamp();
@@ -1061,7 +1062,7 @@ async function startBot() {
         }
       } catch (_) {}
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('⛔ Member Banned')
         .setDescription(`**User:** ${ban.user.tag || ban.user.id} (\`${ban.user.id}\`)`)
         .setTimestamp();
@@ -1080,7 +1081,7 @@ async function startBot() {
         }
       } catch (_) {}
       const embed = new EmbedBuilder()
-        .setColor('#57F287')
+        .setColor(THEME_COLORS.SUCCESS)
         .setTitle('🔓 Member Unbanned')
         .setDescription(`**User:** ${ban.user.tag || ban.user.id} (\`${ban.user.id}\`)`)
         .setTimestamp();
@@ -1094,7 +1095,7 @@ async function startBot() {
       if (!channel.guild) return;
       await handleAntiNukeEvent(channel.guild, AuditLogEvent.WebhookCreate, 'webhookCreate', `Webhook Created/Updated in #${channel.name}`);
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle('🔗 Webhook Modified')
         .setDescription(`**Channel:** <#${channel.id}>`)
         .setTimestamp();
@@ -1108,7 +1109,7 @@ async function startBot() {
     try {
       await handleAntiNukeEvent(newGuild, AuditLogEvent.GuildUpdate, 'guildUpdate', 'Server Settings Modified');
       const embed = new EmbedBuilder()
-        .setColor('#FEE75C')
+        .setColor(THEME_COLORS.WARNING)
         .setTitle('🏰 Server Settings Updated')
         .setDescription(`**Server Name:** ${newGuild.name}`)
         .setTimestamp();
@@ -1127,14 +1128,14 @@ async function startBot() {
 
       if (!oldState.channelId && newState.channelId) {
         const embed = new EmbedBuilder()
-          .setColor('#57F287')
+          .setColor(THEME_COLORS.SUCCESS)
           .setTitle('🔊 Member Joined Voice')
           .setDescription(`**User:** ${member.user.tag} (<@${member.id}>)\n**Channel:** <#${newState.channelId}>`)
           .setTimestamp();
         await logVoice(guild, embed);
       } else if (oldState.channelId && !newState.channelId) {
         const embed = new EmbedBuilder()
-          .setColor('#ED4245')
+          .setColor(THEME_COLORS.DANGER)
           .setTitle('🔇 Member Left Voice')
           .setDescription(`**User:** ${member.user.tag} (<@${member.id}>)\n**Channel:** <#${oldState.channelId}>`)
           .setTimestamp();
@@ -1162,7 +1163,7 @@ async function startBot() {
 
         // 1. General Voice Switch Log
         const switchEmbed = new EmbedBuilder()
-          .setColor('#FEE75C')
+          .setColor(THEME_COLORS.WARNING)
           .setTitle('🔁 Voice Channel Switch')
           .setDescription(`**User:** ${member.user.tag} (<@${member.id}>)\n**From:** <#${oldState.channelId}>\n**To:** <#${newState.channelId}>${responsibleMod ? `\n**Moved By:** ${responsibleMod.tag} (<@${responsibleMod.id}>)` : ''}`)
           .setTimestamp();
@@ -1170,7 +1171,7 @@ async function startBot() {
 
         // 2. Dedicated #drag-logs channel dispatch
         const dragEmbed = new EmbedBuilder()
-          .setColor(responsibleMod ? '#5865F2' : '#99AAB5')
+          .setColor(responsibleMod ? THEME_COLORS.SILVER : THEME_COLORS.MUTED_SILVER)
           .setTitle(responsibleMod ? '🎯 Member Dragged / Moved' : '↔️ Voice Channel Move')
           .setDescription(
             `**Member:** ${member.user.tag} (\`${member.id}\`) [<@${member.id}>]\n` +
@@ -1190,7 +1191,7 @@ async function startBot() {
     try {
       await cacheInvites(inv.guild);
       const embed = new EmbedBuilder()
-        .setColor('#5865F2')
+        .setColor(THEME_COLORS.SILVER)
         .setTitle('✉️ Invite Created')
         .setDescription(`**Code:** \`${inv.code}\`\n**Creator:** ${inv.inviter ? `<@${inv.inviter.id}>` : 'Unknown'}`)
         .setTimestamp();
@@ -1204,7 +1205,7 @@ async function startBot() {
     try {
       await cacheInvites(inv.guild);
       const embed = new EmbedBuilder()
-        .setColor('#ED4245')
+        .setColor(THEME_COLORS.DANGER)
         .setTitle('🗑️ Invite Deleted')
         .setDescription(`**Code:** \`${inv.code}\``)
         .setTimestamp();
@@ -1295,7 +1296,7 @@ async function startBot() {
             const lines = qData.slice(0, 10).map((t, i) => `**${i + 1}.** ${t.title}${t.artist ? ` — *${t.artist}*` : ''}`);
             const { EmbedBuilder: EB } = require('discord.js');
             const embed = new EB()
-              .setColor('#5865F2')
+              .setColor(THEME_COLORS.SILVER)
               .setTitle('📋 Current Music Queue')
               .setDescription(lines.join('\n'))
               .setFooter({ text: `${qData.length} total tracks` })
@@ -1355,7 +1356,7 @@ async function startBot() {
             if (favs.length === 0) return safeReply(interaction, '⭐ Your favorites list is currently empty. Use the ⭐ Favorite button to save tracks.');
             const lines = favs.slice(0, 10).map((f, i) => `${i + 1}. **${f.title}**${f.artist ? ` — *${f.artist}*` : ''}`);
             const embed = new EmbedBuilder()
-              .setColor('#FEE75C')
+              .setColor(THEME_COLORS.WARNING)
               .setTitle(`⭐ ${interaction.user.username}'s Favorites`)
               .setDescription(lines.join('\n'))
               .setFooter({ text: `${favs.length} total saved tracks • Choose below to stream immediately` });
@@ -1379,7 +1380,7 @@ async function startBot() {
             if (hist.length === 0) return safeReply(interaction, '🕒 No previously played tracks recorded for this session.');
             const lines = hist.slice(0, 10).map((t, i) => `${i + 1}. **${t.title}**${t.artist ? ` — *${t.artist}*` : ''}`);
             const embed = new EmbedBuilder()
-              .setColor('#5865F2')
+              .setColor(THEME_COLORS.SILVER)
               .setTitle('🕒 Listening History (Last Tracks)')
               .setDescription(lines.join('\n'))
               .setFooter({ text: `Total: ${hist.length} tracks • Use ⏮️ Prev button to replay last track` });
@@ -1469,7 +1470,7 @@ async function startBot() {
             musicService?.setSearchCache(interaction.guildId, interaction.user.id, results);
             const lines = results.map((r, i) => `${i + 1}. **${r.title}**${r.artist ? ` — *${r.artist}*` : ''} (\`${Math.floor((r.durationSec || 0) / 60)}:${String((r.durationSec || 0) % 60).padStart(2, '0')}\`)`);
             const embed = new EmbedBuilder()
-              .setColor('#5865F2')
+              .setColor(THEME_COLORS.SILVER)
               .setTitle(`🔍 Search Results: "${query}"`)
               .setDescription(lines.join('\n'))
               .setFooter({ text: 'Choose the exact version you want to play below:' });
