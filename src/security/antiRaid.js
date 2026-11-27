@@ -11,6 +11,17 @@ const quarantineRegistry = new Map();
 // Quarantine entry timestamps for auto-expiry: Map<"guildId:memberId", number>
 const quarantineTimestamps = new Map();
 
+// Periodic sweeper to evict stale join velocity entries (> 60s)
+const _antiRaidSweeper = setInterval(() => {
+  const now = Date.now();
+  for (const [guildId, timestamps] of joinVelocityTracker.entries()) {
+    const fresh = (timestamps || []).filter(ts => now - ts < 60_000);
+    if (fresh.length === 0) joinVelocityTracker.delete(guildId);
+    else joinVelocityTracker.set(guildId, fresh);
+  }
+}, 5 * 60_000);
+if (_antiRaidSweeper.unref) _antiRaidSweeper.unref();
+
 // Quarantine role name used across the system
 const QUARANTINE_ROLE_NAME = '⚠️ Quarantined';
 

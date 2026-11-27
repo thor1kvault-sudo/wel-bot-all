@@ -10,7 +10,7 @@ const https = require('https');
 const os    = require('os');
 
 // ── Specialized Modules ──
-const { getGuildConfig, saveGuildConfig, updateGuildConfig } = require('./src/config/guildConfig');
+const { getGuildConfig, saveGuildConfig, updateGuildConfig, flushAllPendingWrites } = require('./src/config/guildConfig');
 const { handleAntiNukeEvent, isTrustedUser } = require('./src/security/antiNuke');
 const { processMessage, processMemberJoin } = require('./src/automod/autoModEngine');
 const {
@@ -59,16 +59,66 @@ try {
 process.on('unhandledRejection', r => console.error(redactSecrets(`[Unhandled Rejection]: ${r?.stack || r}`)));
 process.on('uncaughtException',  e => console.error(redactSecrets(`[Uncaught Exception]: ${e?.stack || e}`)));
 
+// ── Bot Runtime Health State (shared with HTTP Health Check & Watchdog) ──
+const runtimeState = {
+  client: null,
+  discordReady: false,
+  lastReadyAt: null,
+  lastDisconnectAt: null,
+  lastLoginError: null,
+  isShuttingDown: false,
+  loginInFlight: false,
+};
+
 // ── HTTP Health Check Server (24/7 Hosting Compatibility) ──
 const PORT = process.env.PORT || 10000;
 const startTime = Date.now();
+const HEALTH_STARTUP_GRACE_MS = 90_000;
+const HEALTH_RECONNECT_GRACE_MS = 60_000;
 const healthServer = http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'application/json' });
+  const now = Date.now();
+  const uptimeSec = Math.floor((now - startTime) / 1000);
+  const wsStatus = runtimeState.client?.ws?.status ?? -1;
+  const wsPingMs = typeof runtimeState.client?.ws?.ping === 'number' ? Math.round(runtimeState.client.ws.ping) : -1;
+  const discordConnected = Boolean(runtimeState.discordReady && runtimeState.client?.isReady?.());
+  const pastGrace = (now - startTime) > HEALTH_STARTUP_GRACE_MS;
+  const pathname = (req.url || '/').split('?')[0];
+  const isHealthEndpoint = pathname === '/health' || pathname === '/healthz';
+
+  const disconnectedMs = runtimeState.lastDisconnectAt ? (now - runtimeState.lastDisconnectAt) : 0;
+  const isReconnecting = !discordConnected && Boolean(runtimeState.lastReadyAt) && disconnectedMs < HEALTH_RECONNECT_GRACE_MS;
+
+  // On /health:
+  // - Always return 503 during shutdown so Render stops routing immediately.
+  // - Return 200 ("reconnecting") during brief (<60s) Discord Gateway reconnects to prevent restart loops.
+  // - Return 503 if disconnected >=60s or never connected past the 90s startup grace period.
+  let statusCode = 200;
+  if (isHealthEndpoint) {
+    if (runtimeState.isShuttingDown) {
+      statusCode = 503;
+    } else if (!discordConnected && pastGrace && !isReconnecting) {
+      statusCode = 503;
+    }
+  }
+
+  let healthStatus = 'ok';
+  if (runtimeState.isShuttingDown) healthStatus = 'shutting_down';
+  else if (!discordConnected) healthStatus = isReconnecting ? 'reconnecting' : (pastGrace ? 'degraded' : 'starting');
+
+  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+  if (req.method === 'HEAD') {
+    return res.end();
+  }
   res.end(JSON.stringify({
-    status: 'ok',
+    status: healthStatus,
     bot: 'THOR APEX All-in-One Security & Welcome Bot',
     version: '2.0.0',
-    uptime: Math.floor((Date.now() - startTime) / 1000),
+    discordReady: discordConnected,
+    wsStatus,
+    wsPingMs,
+    guilds: runtimeState.client?.guilds?.cache?.size || 0,
+    lavalinkReady: Boolean(lavalinkManager?.isLavalinkReady?.()),
+    uptime: uptimeSec,
     memoryUsageMB: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     timestamp: new Date().toISOString(),
   }));
@@ -145,25 +195,29 @@ async function getSpotifyToken() {
   return null;
 }
 
-function fetchHttpsJson(url, headers = {}) {
+function fetchHttpsJson(url, headers = {}, timeoutMs = 10_000) {
   return new Promise((resolve) => {
-    https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', ...headers } }, (res) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', ...headers }, timeout: timeoutMs }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
         try { resolve(JSON.parse(data)); } catch (_) { resolve(null); }
       });
-    }).on('error', () => resolve(null));
+    });
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
   });
 }
 
-function fetchHttpsHtml(url) {
+function fetchHttpsHtml(url, timeoutMs = 10_000) {
   return new Promise((resolve) => {
-    https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } }, (res) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, timeout: timeoutMs }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => resolve(data));
-    }).on('error', () => resolve(''));
+    });
+    req.on('timeout', () => { req.destroy(); resolve(''); });
+    req.on('error', () => resolve(''));
   });
 }
 
@@ -444,8 +498,48 @@ async function startBot() {
     partials: [Partials.GuildMember, Partials.User, Partials.Channel, Partials.Message],
   });
 
+  runtimeState.client = client;
+
   client.on('error', err => console.error(redactSecrets(`[Discord Client Error]: ${err?.message || err}`)));
   client.on('warn',  info => console.warn(redactSecrets(`[Discord Client Warn]: ${info}`)));
+
+  // ── Discord Gateway / Shard Resilience Listeners ──
+  client.on('shardDisconnect', (event, shardId) => {
+    runtimeState.discordReady = false;
+    runtimeState.lastDisconnectAt = Date.now();
+    console.warn(`[Discord Shard #${shardId}] Disconnected (code=${event?.code ?? 'unknown'}, reason=${event?.reason || 'none'}).`);
+  });
+
+  client.on('shardReconnecting', (shardId) => {
+    runtimeState.discordReady = false;
+    if (!runtimeState.lastDisconnectAt) runtimeState.lastDisconnectAt = Date.now();
+    console.log(`[Discord Shard #${shardId}] Reconnecting to Discord Gateway...`);
+  });
+
+  client.on('shardReady', (shardId) => {
+    runtimeState.discordReady = true;
+    runtimeState.lastDisconnectAt = null;
+    runtimeState.lastReadyAt = Date.now();
+    console.log(`[Discord Shard #${shardId}] Gateway connection ready.`);
+  });
+
+  client.on('shardResume', (shardId, replayedEvents) => {
+    runtimeState.discordReady = true;
+    runtimeState.lastDisconnectAt = null;
+    runtimeState.lastReadyAt = Date.now();
+    console.log(`[Discord Shard #${shardId}] Session resumed cleanly (${replayedEvents} replayed events).`);
+  });
+
+  client.on('shardError', (err, shardId) => {
+    console.error(redactSecrets(`[Discord Shard #${shardId} Error]: ${err?.message || err}`));
+  });
+
+  client.on('invalidated', () => {
+    runtimeState.discordReady = false;
+    runtimeState.lastDisconnectAt = Date.now();
+    console.error('🚨 [Discord Session Invalidated] Exiting so host (Render) can restart cleanly.');
+    process.exit(1);
+  });
 
   // ── Lavalink 4.2.2 Engine Initialization ──
   try {
@@ -517,7 +611,13 @@ async function startBot() {
     }
   });
 
+  let birthdayTicker = null;
+
   client.once('clientReady', async () => {
+    runtimeState.discordReady = true;
+    runtimeState.lastReadyAt = Date.now();
+    runtimeState.lastDisconnectAt = null;
+    runtimeState.lastLoginError = null;
     console.log('=======================================================');
     console.log('THOR APEX All-in-One Bot is ONLINE!');
     console.log('Logged in as: ' + client.user.tag);
@@ -564,36 +664,50 @@ async function startBot() {
 
     // ── Automated Background Tickers ──
     const announcedBirthdays = new Set();
-    setInterval(async () => {
-      const now = new Date();
-      const currentMonth = now.getUTCMonth() + 1;
-      const currentDay = now.getUTCDate();
-      const todayKey = `${now.getUTCFullYear()}-${currentMonth}-${currentDay}`;
+    let lastBirthdayDateKey = '';
+    birthdayTicker = setInterval(async () => {
+      try {
+        const now = new Date();
+        const currentMonth = now.getUTCMonth() + 1;
+        const currentDay = now.getUTCDate();
+        const todayKey = `${now.getUTCFullYear()}-${currentMonth}-${currentDay}`;
+        if (todayKey !== lastBirthdayDateKey) {
+          announcedBirthdays.clear();
+          lastBirthdayDateKey = todayKey;
+        }
 
-      for (const guild of client.guilds.cache.values()) {
-        const conf = getGuildConfig(guild.id, guild.name);
-        if (!conf.birthdayChannel || !conf.birthdays) continue;
-        const ch = guild.channels.cache.get(conf.birthdayChannel);
-        if (!ch || typeof ch.send !== 'function') continue;
+        for (const guild of client.guilds.cache.values()) {
+          const conf = getGuildConfig(guild.id, guild.name);
+          if (!conf.birthdayChannel || !conf.birthdays) continue;
+          const ch = guild.channels.cache.get(conf.birthdayChannel);
+          if (!ch || typeof ch.send !== 'function') continue;
 
-        for (const [userId, bday] of Object.entries(conf.birthdays)) {
-          if (bday.month === currentMonth && bday.day === currentDay) {
-            const announceId = `${guild.id}-${userId}-${todayKey}`;
-            if (!announcedBirthdays.has(announceId)) {
-              announcedBirthdays.add(announceId);
-              await ch.send({
-                content: `🎉🎂 **Happy Birthday <@${userId}>!** 🎈 Everyone in **${guild.name}** wishes you an amazing day filled with joy! 🥳✨`
-              }).catch(() => {});
+          for (const [userId, bday] of Object.entries(conf.birthdays)) {
+            if (bday.month === currentMonth && bday.day === currentDay) {
+              const announceId = `${guild.id}-${userId}-${todayKey}`;
+              if (!announcedBirthdays.has(announceId)) {
+                announcedBirthdays.add(announceId);
+                await ch.send({
+                  content: `🎉🎂 **Happy Birthday <@${userId}>!** 🎈 Everyone in **${guild.name}** wishes you an amazing day filled with joy! 🥳✨`
+                }).catch(() => {});
+              }
             }
           }
         }
+      } catch (err) {
+        console.error(redactSecrets(`[Birthday Ticker Error]: ${err?.message || err}`));
       }
     }, 60 * 60 * 1000); // Check hourly
+    if (birthdayTicker.unref) birthdayTicker.unref();
   });
 
   client.on('guildCreate', async (guild) => {
-    console.log(`Joined new guild: ${guild.name} (${guild.id})`);
-    await cacheInvites(guild);
+    try {
+      console.log(`Joined new guild: ${guild.name} (${guild.id})`);
+      await cacheInvites(guild);
+    } catch (err) {
+      console.error(redactSecrets(`[guildCreate Error]: ${err?.message || err}`));
+    }
   });
 
   // ── Member Join Event (AutoMod Alt Check, Anti-Nuke Bot Add, Inviter, Welcome Card) ──
@@ -745,54 +859,58 @@ async function startBot() {
 
   // ── Message Create Event (AutoMod, Prefix Commands) ──
   client.on('messageCreate', async (message) => {
-    if (!message || message.author?.bot || !message.guild) return;
-
-    // Evaluate AutoMod filters
-    await processMessage(message);
-
-    // ── Member Mention Notification DM ──
     try {
-      await handleMentionNotification(message, client);
-    } catch (_) {}
+      if (!message || message.author?.bot || !message.guild) return;
 
-    // ── AFK System Interceptor ──
-    const guildConfig = getGuildConfig(message.guild.id, message.guild.name);
-    if (guildConfig.afk && guildConfig.afk[message.author.id]) {
-      delete guildConfig.afk[message.author.id];
-      saveGuildConfig(message.guild.id, guildConfig);
-      await message.reply(`👋 Welcome back <@${message.author.id}>! I've removed your AFK status.`).catch(() => {});
-    }
+      // Evaluate AutoMod filters
+      await processMessage(message);
 
-    if (message.mentions?.users?.size > 0 && guildConfig.afk) {
-      for (const [uId] of message.mentions.users) {
-        if (guildConfig.afk[uId] && uId !== message.author.id) {
-          const rec = guildConfig.afk[uId];
-          const timeAgo = formatDuration(Math.floor((Date.now() - rec.timestamp) / 1000));
-          await message.reply(`💤 <@${uId}> is currently AFK: **${rec.message}** (${timeAgo} ago)`).catch(() => {});
-          break;
+      // ── Member Mention Notification DM ──
+      try {
+        await handleMentionNotification(message, client);
+      } catch (_) {}
+
+      // ── AFK System Interceptor ──
+      const guildConfig = getGuildConfig(message.guild.id, message.guild.name);
+      if (guildConfig.afk && guildConfig.afk[message.author.id]) {
+        delete guildConfig.afk[message.author.id];
+        saveGuildConfig(message.guild.id, guildConfig);
+        await message.reply(`👋 Welcome back <@${message.author.id}>! I've removed your AFK status.`).catch(() => {});
+      }
+
+      if (message.mentions?.users?.size > 0 && guildConfig.afk) {
+        for (const [uId] of message.mentions.users) {
+          if (guildConfig.afk[uId] && uId !== message.author.id) {
+            const rec = guildConfig.afk[uId];
+            const timeAgo = formatDuration(Math.floor((Date.now() - rec.timestamp) / 1000));
+            await message.reply(`💤 <@${uId}> is currently AFK: **${rec.message}** (${timeAgo} ago)`).catch(() => {});
+            break;
+          }
         }
       }
-    }
 
-    // Legacy prefix commands support (!play, !stop, !warn, etc.)
-    const content = message.content.trim();
-    if (!content.startsWith('!')) return;
-    const args = content.slice(1).trim().split(/ +/);
-    const cmd  = args.shift().toLowerCase();
+      // Legacy prefix commands support (!play, !stop, !warn, etc.)
+      const content = message.content.trim();
+      if (!content.startsWith('!')) return;
+      const args = content.slice(1).trim().split(/ +/);
+      const cmd  = args.shift().toLowerCase();
 
-    if (cmd === 'ping') return message.reply(`🏓 Pong! Heartbeat: **${Math.round(client.ws.ping)}ms**`);
-    if (cmd === 'testwelcome') return message.reply(buildWelcomeMessage(message.member, message.guild));
-    if (cmd === 'play' || cmd === 'p') {
-      const q = args.join(' ');
-      const vc = message.member?.voice?.channel;
-      if (!vc) return message.reply('Join a Voice Channel first!');
-      if (!q) return message.reply('Provide a song name or link!');
-      const res = await addMusicToQueue(message.guild, vc, message.author, message.channel, q);
-      return message.reply(res.success ? `▶️ Added: **${res.firstTrack.title}**` : `❌ ${res.message}`);
-    }
-    if (cmd === 'stop') {
-      stopMusicSession(message.guild.id);
-      return message.reply('⏹️ Music stopped and queue cleared.');
+      if (cmd === 'ping') return message.reply(`🏓 Pong! Heartbeat: **${Math.round(client.ws.ping)}ms**`);
+      if (cmd === 'testwelcome') return message.reply(buildWelcomeMessage(message.member, message.guild));
+      if (cmd === 'play' || cmd === 'p') {
+        const q = args.join(' ');
+        const vc = message.member?.voice?.channel;
+        if (!vc) return message.reply('Join a Voice Channel first!');
+        if (!q) return message.reply('Provide a song name or link!');
+        const res = await addMusicToQueue(message.guild, vc, message.author, message.channel, q);
+        return message.reply(res.success ? `▶️ Added: **${res.firstTrack.title}**` : `❌ ${res.message}`);
+      }
+      if (cmd === 'stop') {
+        stopMusicSession(message.guild.id);
+        return message.reply('⏹️ Music stopped and queue cleared.');
+      }
+    } catch (err) {
+      console.error(redactSecrets(`[messageCreate Error]: ${err?.message || err}`));
     }
   });
 
@@ -827,83 +945,107 @@ async function startBot() {
 
   // ── Channel Create, Delete, Update (Anti-Nuke Intercepts) ──
   client.on('channelCreate', async (channel) => {
-    if (!channel.guild) return;
-    await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelCreate, 'channelCreate', `Channel Created (#${channel.name})`, channel.id);
-    const embed = new EmbedBuilder()
-      .setColor('#57F287')
-      .setTitle('📁 Channel Created')
-      .setDescription(`**Channel:** <#${channel.id}> (\`${channel.name}\`)\n**ID:** \`${channel.id}\``)
-      .setTimestamp();
-    await logChannel(channel.guild, embed);
+    try {
+      if (!channel.guild) return;
+      await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelCreate, 'channelCreate', `Channel Created (#${channel.name})`, channel.id);
+      const embed = new EmbedBuilder()
+        .setColor('#57F287')
+        .setTitle('📁 Channel Created')
+        .setDescription(`**Channel:** <#${channel.id}> (\`${channel.name}\`)\n**ID:** \`${channel.id}\``)
+        .setTimestamp();
+      await logChannel(channel.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[channelCreate Error]: ${err?.message || err}`));
+    }
   });
 
   client.on('channelDelete', async (channel) => {
-    if (!channel.guild) return;
-    await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelDelete, 'channelDelete', `Channel Deleted (#${channel.name})`, channel.id);
-    const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('🗑️ Channel Deleted')
-      .setDescription(`**Channel Name:** #${channel.name}\n**ID:** \`${channel.id}\``)
-      .setTimestamp();
-    await logChannel(channel.guild, embed);
+    try {
+      if (!channel.guild) return;
+      await handleAntiNukeEvent(channel.guild, AuditLogEvent.ChannelDelete, 'channelDelete', `Channel Deleted (#${channel.name})`, channel.id);
+      const embed = new EmbedBuilder()
+        .setColor('#ED4245')
+        .setTitle('🗑️ Channel Deleted')
+        .setDescription(`**Channel Name:** #${channel.name}\n**ID:** \`${channel.id}\``)
+        .setTimestamp();
+      await logChannel(channel.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[channelDelete Error]: ${err?.message || err}`));
+    }
   });
 
   client.on('channelUpdate', async (oldChannel, newChannel) => {
-    if (!newChannel.guild) return;
-    await handleAntiNukeEvent(newChannel.guild, AuditLogEvent.ChannelUpdate, 'channelUpdate', `Channel Modified (#${newChannel.name})`, newChannel.id);
-    const embed = new EmbedBuilder()
-      .setColor('#FEE75C')
-      .setTitle('⚙️ Channel Updated')
-      .setDescription(`**Channel:** <#${newChannel.id}>\n**Old Name:** ${oldChannel.name}\n**New Name:** ${newChannel.name}`)
-      .setTimestamp();
-    await logChannel(newChannel.guild, embed);
+    try {
+      if (!newChannel.guild) return;
+      await handleAntiNukeEvent(newChannel.guild, AuditLogEvent.ChannelUpdate, 'channelUpdate', `Channel Modified (#${newChannel.name})`, newChannel.id);
+      const embed = new EmbedBuilder()
+        .setColor('#FEE75C')
+        .setTitle('⚙️ Channel Updated')
+        .setDescription(`**Channel:** <#${newChannel.id}>\n**Old Name:** ${oldChannel.name}\n**New Name:** ${newChannel.name}`)
+        .setTimestamp();
+      await logChannel(newChannel.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[channelUpdate Error]: ${err?.message || err}`));
+    }
   });
 
   // ── Role Create, Delete, Update (Dangerous Perm Escalation) ──
   client.on('roleCreate', async (role) => {
-    if (!role.guild) return;
-    await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleCreate, 'roleCreate', `Role Created (${role.name})`, role.id);
-    const embed = new EmbedBuilder()
-      .setColor('#57F287')
-      .setTitle('🛡️ Role Created')
-      .setDescription(`**Role:** <@&${role.id}> (\`${role.name}\`)\n**ID:** \`${role.id}\``)
-      .setTimestamp();
-    await logRole(role.guild, embed);
+    try {
+      if (!role.guild) return;
+      await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleCreate, 'roleCreate', `Role Created (${role.name})`, role.id);
+      const embed = new EmbedBuilder()
+        .setColor('#57F287')
+        .setTitle('🛡️ Role Created')
+        .setDescription(`**Role:** <@&${role.id}> (\`${role.name}\`)\n**ID:** \`${role.id}\``)
+        .setTimestamp();
+      await logRole(role.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[roleCreate Error]: ${err?.message || err}`));
+    }
   });
 
   client.on('roleDelete', async (role) => {
-    if (!role.guild) return;
-    await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleDelete, 'roleDelete', `Role Deleted (${role.name})`, role.id);
-    const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('🗑️ Role Deleted')
-      .setDescription(`**Role Name:** ${role.name}\n**ID:** \`${role.id}\``)
-      .setTimestamp();
-    await logRole(role.guild, embed);
+    try {
+      if (!role.guild) return;
+      await handleAntiNukeEvent(role.guild, AuditLogEvent.RoleDelete, 'roleDelete', `Role Deleted (${role.name})`, role.id);
+      const embed = new EmbedBuilder()
+        .setColor('#ED4245')
+        .setTitle('🗑️ Role Deleted')
+        .setDescription(`**Role Name:** ${role.name}\n**ID:** \`${role.id}\``)
+        .setTimestamp();
+      await logRole(role.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[roleDelete Error]: ${err?.message || err}`));
+    }
   });
 
   client.on('roleUpdate', async (oldRole, newRole) => {
-    if (!newRole.guild) return;
-    const dangerousFlags = [
-      PermissionsBitField.Flags.Administrator,
-      PermissionsBitField.Flags.ManageGuild,
-      PermissionsBitField.Flags.ManageRoles,
-      PermissionsBitField.Flags.ManageChannels,
-      PermissionsBitField.Flags.BanMembers,
-      PermissionsBitField.Flags.KickMembers,
-      PermissionsBitField.Flags.ManageWebhooks,
-      PermissionsBitField.Flags.MentionEveryone,
-    ];
-    const gained = dangerousFlags.some(f => !oldRole.permissions.has(f) && newRole.permissions.has(f));
-    if (gained) {
-      await handleAntiNukeEvent(newRole.guild, AuditLogEvent.RoleUpdate, 'dangerousPermGrant', `Dangerous Permissions Granted to Role (${newRole.name})`, newRole.id);
+    try {
+      if (!newRole.guild) return;
+      const dangerousFlags = [
+        PermissionsBitField.Flags.Administrator,
+        PermissionsBitField.Flags.ManageGuild,
+        PermissionsBitField.Flags.ManageRoles,
+        PermissionsBitField.Flags.ManageChannels,
+        PermissionsBitField.Flags.BanMembers,
+        PermissionsBitField.Flags.KickMembers,
+        PermissionsBitField.Flags.ManageWebhooks,
+        PermissionsBitField.Flags.MentionEveryone,
+      ];
+      const gained = dangerousFlags.some(f => !oldRole.permissions.has(f) && newRole.permissions.has(f));
+      if (gained) {
+        await handleAntiNukeEvent(newRole.guild, AuditLogEvent.RoleUpdate, 'dangerousPermGrant', `Dangerous Permissions Granted to Role (${newRole.name})`, newRole.id);
+      }
+      const embed = new EmbedBuilder()
+        .setColor('#FEE75C')
+        .setTitle('🛠️ Role Updated')
+        .setDescription(`**Role:** <@&${newRole.id}> (\`${newRole.name}\`)${gained ? '\n⚠️ **Warning: Dangerous Administrative Permissions were added to this role!**' : ''}`)
+        .setTimestamp();
+      await logRole(newRole.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[roleUpdate Error]: ${err?.message || err}`));
     }
-    const embed = new EmbedBuilder()
-      .setColor('#FEE75C')
-      .setTitle('🛠️ Role Updated')
-      .setDescription(`**Role:** <@&${newRole.id}> (\`${newRole.name}\`)${gained ? '\n⚠️ **Warning: Dangerous Administrative Permissions were added to this role!**' : ''}`)
-      .setTimestamp();
-    await logRole(newRole.guild, embed);
   });
 
   // ── Ban Add & Remove ──
@@ -948,24 +1090,32 @@ async function startBot() {
 
   // ── Webhooks & Server Updates ──
   client.on('webhookUpdate', async (channel) => {
-    if (!channel.guild) return;
-    await handleAntiNukeEvent(channel.guild, AuditLogEvent.WebhookCreate, 'webhookCreate', `Webhook Created/Updated in #${channel.name}`);
-    const embed = new EmbedBuilder()
-      .setColor('#FEE75C')
-      .setTitle('🔗 Webhook Modified')
-      .setDescription(`**Channel:** <#${channel.id}>`)
-      .setTimestamp();
-    await logWebhook(channel.guild, embed);
+    try {
+      if (!channel.guild) return;
+      await handleAntiNukeEvent(channel.guild, AuditLogEvent.WebhookCreate, 'webhookCreate', `Webhook Created/Updated in #${channel.name}`);
+      const embed = new EmbedBuilder()
+        .setColor('#FEE75C')
+        .setTitle('🔗 Webhook Modified')
+        .setDescription(`**Channel:** <#${channel.id}>`)
+        .setTimestamp();
+      await logWebhook(channel.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[webhookUpdate Error]: ${err?.message || err}`));
+    }
   });
 
   client.on('guildUpdate', async (oldGuild, newGuild) => {
-    await handleAntiNukeEvent(newGuild, AuditLogEvent.GuildUpdate, 'guildUpdate', 'Server Settings Modified');
-    const embed = new EmbedBuilder()
-      .setColor('#FEE75C')
-      .setTitle('🏰 Server Settings Updated')
-      .setDescription(`**Server Name:** ${newGuild.name}`)
-      .setTimestamp();
-    await logServerSettings(newGuild, embed);
+    try {
+      await handleAntiNukeEvent(newGuild, AuditLogEvent.GuildUpdate, 'guildUpdate', 'Server Settings Modified');
+      const embed = new EmbedBuilder()
+        .setColor('#FEE75C')
+        .setTitle('🏰 Server Settings Updated')
+        .setDescription(`**Server Name:** ${newGuild.name}`)
+        .setTimestamp();
+      await logServerSettings(newGuild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[guildUpdate Error]: ${err?.message || err}`));
+    }
   });
 
   // ── Voice Activity Logs ──
@@ -1037,23 +1187,31 @@ async function startBot() {
 
   // ── Invite Event Tracking ──
   client.on('inviteCreate', async (inv) => {
-    await cacheInvites(inv.guild);
-    const embed = new EmbedBuilder()
-      .setColor('#5865F2')
-      .setTitle('✉️ Invite Created')
-      .setDescription(`**Code:** \`${inv.code}\`\n**Creator:** ${inv.inviter ? `<@${inv.inviter.id}>` : 'Unknown'}`)
-      .setTimestamp();
-    await logInvite(inv.guild, embed);
+    try {
+      await cacheInvites(inv.guild);
+      const embed = new EmbedBuilder()
+        .setColor('#5865F2')
+        .setTitle('✉️ Invite Created')
+        .setDescription(`**Code:** \`${inv.code}\`\n**Creator:** ${inv.inviter ? `<@${inv.inviter.id}>` : 'Unknown'}`)
+        .setTimestamp();
+      await logInvite(inv.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[inviteCreate Error]: ${err?.message || err}`));
+    }
   });
 
   client.on('inviteDelete', async (inv) => {
-    await cacheInvites(inv.guild);
-    const embed = new EmbedBuilder()
-      .setColor('#ED4245')
-      .setTitle('🗑️ Invite Deleted')
-      .setDescription(`**Code:** \`${inv.code}\``)
-      .setTimestamp();
-    await logInvite(inv.guild, embed);
+    try {
+      await cacheInvites(inv.guild);
+      const embed = new EmbedBuilder()
+        .setColor('#ED4245')
+        .setTitle('🗑️ Invite Deleted')
+        .setDescription(`**Code:** \`${inv.code}\``)
+        .setTimestamp();
+      await logInvite(inv.guild, embed);
+    } catch (err) {
+      console.error(redactSecrets(`[inviteDelete Error]: ${err?.message || err}`));
+    }
   });
 
   // ── Comprehensive Interaction Dispatcher ──
@@ -1652,44 +1810,142 @@ async function startBot() {
     }
   });
 
+  let loginRetryTimer = null;
+
+  // ── Discord Connection Watchdog (Prevents Silent Zombie Offline State on Render) ──
+  const DISCONNECT_RESTART_THRESHOLD_MS = 5 * 60_000;
+  const connectionWatchdog = setInterval(() => {
+    if (runtimeState.isShuttingDown) return;
+    const isConnected = Boolean(runtimeState.discordReady && client.isReady?.());
+    if (isConnected) {
+      runtimeState.lastDisconnectAt = null;
+      return;
+    }
+    if (!runtimeState.lastDisconnectAt && (Date.now() - startTime) > HEALTH_STARTUP_GRACE_MS) {
+      runtimeState.lastDisconnectAt = Date.now();
+    }
+    if (runtimeState.lastDisconnectAt && (Date.now() - runtimeState.lastDisconnectAt) >= DISCONNECT_RESTART_THRESHOLD_MS) {
+      console.error('🚨 [Watchdog] Discord Gateway disconnected for >5 minutes. Exiting so Render restarts on a fresh instance.');
+      process.exit(1);
+    }
+  }, 60_000);
+  if (connectionWatchdog.unref) connectionWatchdog.unref();
+
   // ── Graceful Shutdown Handler ──
   const shutdown = async (signal) => {
+    if (runtimeState.isShuttingDown) return;
+    runtimeState.isShuttingDown = true;
+    runtimeState.discordReady = false;
     console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+
+    const forceExitTimer = setTimeout(() => {
+      console.warn('⚠️ Graceful shutdown timed out after 5s. Forcing exit.');
+      process.exit(0);
+    }, 5000);
+    if (forceExitTimer.unref) forceExitTimer.unref();
+
+    if (birthdayTicker) clearInterval(birthdayTicker);
+    if (loginRetryTimer) {
+      clearTimeout(loginRetryTimer);
+      loginRetryTimer = null;
+    }
+    clearInterval(connectionWatchdog);
+
     if (musicService?.sessions) {
       for (const [gId] of musicService.sessions) {
-        try { musicService.destroySession(gId); } catch (_) {}
+        try { musicService.destroySession(gId, true); } catch (_) {}
       }
     }
     for (const [gId] of musicQueues) {
       stopMusicSession(gId);
     }
-    healthServer.close(() => console.log('Health check server closed.'));
+
+    try {
+      await flushAllPendingWrites();
+    } catch (_) {}
+
+    await new Promise((resolve) => {
+      try {
+        healthServer.close(() => {
+          console.log('Health check server closed.');
+          resolve();
+        });
+        if (typeof healthServer.closeAllConnections === 'function') {
+          healthServer.closeAllConnections();
+        }
+      } catch (_) {
+        resolve();
+      }
+    });
+
     try {
       client.destroy();
       console.log('Discord client connection closed.');
     } catch (_) {}
+
+    clearTimeout(forceExitTimer);
     process.exit(0);
   };
 
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
-  // ── Bot Login ──
+  // ── Bot Login with Exponential Backoff Retry ──
   const TOKEN = process.env.DISCORD_TOKEN;
   if (!TOKEN || TOKEN === 'your_bot_token_here') {
     console.error('❌ DISCORD_TOKEN is missing in .env! Please provide a valid bot token.');
-    return;
+    process.exit(1);
   }
 
-  client.login(TOKEN).catch(err => {
-    if (err.message.includes('disallowed intents') || err.message.includes('Privileged intent')) {
-      console.error('\n🚨 PRIVILEGED INTENTS ERROR!');
-      console.error('Please enable SERVER MEMBERS INTENT and MESSAGE CONTENT INTENT in the Discord Developer Portal:');
-      console.error('https://discord.com/developers/applications -> Your Bot -> Bot -> Privileged Gateway Intents\n');
-    } else {
-      console.error('Login error:', redactSecrets(err.message));
+  const MAX_LOGIN_ATTEMPTS = 5;
+  async function loginWithRetry(attempt = 1) {
+    if (runtimeState.isShuttingDown || runtimeState.loginInFlight || client.isReady?.()) return;
+    runtimeState.loginInFlight = true;
+    try {
+      await client.login(TOKEN);
+      runtimeState.loginInFlight = false;
+      if (loginRetryTimer) {
+        clearTimeout(loginRetryTimer);
+        loginRetryTimer = null;
+      }
+    } catch (err) {
+      runtimeState.loginInFlight = false;
+      if (runtimeState.isShuttingDown) return;
+
+      const msg = err?.message || String(err);
+      const status = err?.status || err?.httpStatus || null;
+      runtimeState.lastLoginError = redactSecrets(msg);
+
+      if (msg.includes('disallowed intents') || msg.includes('Privileged intent')) {
+        console.error('\n🚨 PRIVILEGED INTENTS ERROR!');
+        console.error('Please enable SERVER MEMBERS INTENT and MESSAGE CONTENT INTENT in the Discord Developer Portal:');
+        console.error('https://discord.com/developers/applications -> Your Bot -> Bot -> Privileged Gateway Intents\n');
+        process.exit(1);
+      }
+
+      if (msg.includes('invalid token') || err?.code === 'TokenInvalid') {
+        console.error('🚨 [Login Error] Invalid DISCORD_TOKEN. Check your Render environment variables.');
+        process.exit(1);
+      }
+
+      console.error(`⚠️ [Login Error] Attempt ${attempt}/${MAX_LOGIN_ATTEMPTS} failed${status ? ` (HTTP ${status})` : ''}:`, redactSecrets(msg));
+      if (attempt >= MAX_LOGIN_ATTEMPTS) {
+        console.error('🚨 [Login Error] Exhausted login retries. Exiting so Render can restart on a fresh container/IP.');
+        process.exit(1);
+      }
+
+      const baseDelayMs = Math.min(60_000, 5000 * Math.pow(2, attempt - 1));
+      const delayMs = status === 429 ? Math.max(baseDelayMs, 15_000) : baseDelayMs;
+      console.log(`🔄 Retrying Discord login in ${delayMs / 1000}s...`);
+      if (loginRetryTimer) clearTimeout(loginRetryTimer);
+      loginRetryTimer = setTimeout(() => {
+        loginRetryTimer = null;
+        loginWithRetry(attempt + 1);
+      }, delayMs);
     }
-  });
+  }
+
+  loginWithRetry();
 }
 
 startBot();

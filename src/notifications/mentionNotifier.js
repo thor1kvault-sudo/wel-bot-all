@@ -36,6 +36,18 @@ const MAX_RECIPIENT_DMS_PER_WINDOW = 3;
 const MAX_SENDER_DMS_PER_WINDOW = 5;
 const MAX_MENTIONS_PER_MESSAGE = 3;
 
+// Periodic sweeper to prevent unbounded Map growth from one-off mentions
+const _mentionSweeper = setInterval(() => {
+  const now = Date.now();
+  for (const id of [..._recipientHistory.keys()]) {
+    pruneHistory(_recipientHistory, id, now);
+  }
+  for (const id of [..._senderHistory.keys()]) {
+    pruneHistory(_senderHistory, id, now);
+  }
+}, 5 * 60_000);
+if (_mentionSweeper.unref) _mentionSweeper.unref();
+
 /**
  * Cleans up expired rate-limit timestamps
  */

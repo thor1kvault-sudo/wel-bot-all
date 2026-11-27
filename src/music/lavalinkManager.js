@@ -90,8 +90,8 @@ function initLavalink(client) {
     moveOnDisconnect: false,
     resume: true,
     resumeTimeout: 60,
-    reconnectTries: 10,
-    reconnectInterval: 5000,
+    reconnectTries: 100,
+    reconnectInterval: 10000,
     restTimeout: 10000,
   };
 

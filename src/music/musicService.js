@@ -59,6 +59,17 @@ const sessions = new Map();
 // In-memory search cache for interactive song selection (2-minute TTL)
 const searchCache = new Map();
 
+// Periodic eviction sweeper so abandoned searches do not leak memory
+const _searchCacheSweeper = setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of searchCache.entries()) {
+    if (!entry || now > entry.expiresAt) {
+      searchCache.delete(key);
+    }
+  }
+}, 5 * 60_000);
+if (_searchCacheSweeper.unref) _searchCacheSweeper.unref();
+
 function setSearchCache(guildId, userId, results) {
   const key = `${guildId}_${userId}`;
   searchCache.set(key, { results, expiresAt: Date.now() + 120_000 });

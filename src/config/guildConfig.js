@@ -289,6 +289,7 @@ function getGuildConfig(guildId, guildName = '') {
  */
 const pendingWrites = new Map(); // guildId -> { data, timer }
 const activeWrites = new Set();  // guildId
+const activeWritePromises = new Map(); // guildId -> Promise
 
 async function flushGuildConfig(guildId) {
   const item = pendingWrites.get(guildId);
@@ -300,23 +301,29 @@ async function flushGuildConfig(guildId) {
   const filePath = path.join(GUILDS_DIR, `${guildId}.json`);
   const tempPath = `${filePath}.tmp.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
 
-  try {
-    await fs.promises.writeFile(tempPath, safeStringify(item.data), 'utf8');
-    await fs.promises.rename(tempPath, filePath);
-  } catch (err) {
+  const writePromise = (async () => {
     try {
-      await fs.promises.writeFile(filePath, safeStringify(item.data), 'utf8');
-      if (fs.existsSync(tempPath)) await fs.promises.unlink(tempPath).catch(() => {});
-    } catch (fallbackErr) {
-      console.error(`Failed to async persist config for guild ${guildId}:`, fallbackErr.message);
-      if (fs.existsSync(tempPath)) await fs.promises.unlink(tempPath).catch(() => {});
+      await fs.promises.writeFile(tempPath, safeStringify(item.data), 'utf8');
+      await fs.promises.rename(tempPath, filePath);
+    } catch (err) {
+      try {
+        await fs.promises.writeFile(filePath, safeStringify(item.data), 'utf8');
+        if (fs.existsSync(tempPath)) await fs.promises.unlink(tempPath).catch(() => {});
+      } catch (fallbackErr) {
+        console.error(`Failed to async persist config for guild ${guildId}:`, fallbackErr.message);
+        if (fs.existsSync(tempPath)) await fs.promises.unlink(tempPath).catch(() => {});
+      }
+    } finally {
+      activeWrites.delete(guildId);
+      activeWritePromises.delete(guildId);
+      if (pendingWrites.has(guildId)) {
+        setImmediate(() => flushGuildConfig(guildId));
+      }
     }
-  } finally {
-    activeWrites.delete(guildId);
-    if (pendingWrites.has(guildId)) {
-      setImmediate(() => flushGuildConfig(guildId));
-    }
-  }
+  })();
+
+  activeWritePromises.set(guildId, writePromise);
+  return writePromise;
 }
 
 /**
@@ -384,6 +391,25 @@ function updateGuildConfig(guildId, mutatorOrPatch, guildName = '') {
 }
 
 /**
+ * Flushes all pending debounced async writes and awaits any in-flight writes (used during graceful shutdown).
+ */
+async function flushAllPendingWrites() {
+  let safetyCounter = 0;
+  while ((pendingWrites.size > 0 || activeWritePromises.size > 0) && safetyCounter < 20) {
+    safetyCounter++;
+    if (activeWritePromises.size > 0) {
+      await Promise.allSettled([...activeWritePromises.values()]);
+    }
+    const guildIds = [...pendingWrites.keys()];
+    for (const guildId of guildIds) {
+      const item = pendingWrites.get(guildId);
+      if (item?.timer) clearTimeout(item.timer);
+      await flushGuildConfig(guildId).catch(() => {});
+    }
+  }
+}
+
+/**
  * Invalidate cache if needed
  */
 function invalidateCache(guildId) {
@@ -396,6 +422,7 @@ module.exports = {
   getGuildConfig,
   saveGuildConfig,
   saveGuildConfigAsync,
+  flushAllPendingWrites,
   updateGuildConfig,
   invalidateCache,
 };

@@ -313,10 +313,10 @@ async function handlePanicMode(guild, actor, action = 'activate') {
       .setDescription(
         active
           ? `⚠️ **PANIC MODE IS CURRENTLY ACTIVE**\n` +
-            `• Activated by: \`${snap.activatedBy}\`\n` +
-            `• Activated at: <t:${Math.floor(snap.activatedAt / 1000)}:R>\n` +
-            `• Quarantined Roles: **${snap.roles?.length || 0}**\n\n` +
-            `*Administrative permissions on managed roles remain suspended until Panic Mode is lifted.*`
+          `• Activated by: \`${snap.activatedBy}\`\n` +
+          `• Activated at: <t:${Math.floor(snap.activatedAt / 1000)}:R>\n` +
+          `• Quarantined Roles: **${snap.roles?.length || 0}**\n\n` +
+          `*Administrative permissions on managed roles remain suspended until Panic Mode is lifted.*`
           : `✅ **Panic Mode is NOT active.** Server roles are operating normally.`
       )
       .setTimestamp();
@@ -374,7 +374,7 @@ async function handlePanicMode(guild, actor, action = 'activate') {
 
         try {
           await role.setPermissions(newBits, `THOR APEX Panic Mode activated by ${actor.tag || actor.username}`);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
