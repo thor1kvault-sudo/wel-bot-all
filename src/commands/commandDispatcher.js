@@ -1016,7 +1016,10 @@ async function _dispatchCommandInner(interaction, context = {}) {
   // ─────────────────────────────────────────────────────────────
   if (commandName === 'automod') {
     const { isSecurityAdmin } = require('../security/shared/securityPermissions');
-    const { formatStrictEmojiText } = require('../security/shared/securityEmojiMap');
+    const { formatStrictEmojiText, ensureApplicationEmojisLoaded } = require('../security/shared/securityEmojiMap');
+    if (interaction.client) {
+      await ensureApplicationEmojisLoaded(interaction.client);
+    }
     if (!isSecurityAdmin(guild, member, user.id)) {
       return safeReply(interaction, formatStrictEmojiText('cancel', '**Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AutoMod.', guild), true);
     }
