@@ -1,6 +1,7 @@
 'use strict';
 
 const { isSecurityAdmin } = require('./securityPermissions');
+const { formatStrictEmojiText } = require('./securityEmojiMap');
 const { redactSecrets } = require('../../utils/helpers');
 
 // Duplicate submission guard: Map<interactionId, timestamp>
@@ -49,7 +50,7 @@ async function validateSecurityInteraction(interaction, expectedPrefix) {
   if (interaction.id) processedInteractions.set(interaction.id, Date.now());
 
   if (!interaction.guild) {
-    await safeComponentReply(interaction, '❌ Security controls can only be used inside a server.');
+    await safeComponentReply(interaction, formatStrictEmojiText('cancel', 'Security controls can only be used inside a server.'));
     return { ok: false, reason: 'No guild' };
   }
 
@@ -60,12 +61,12 @@ async function validateSecurityInteraction(interaction, expectedPrefix) {
 
   // Cross-guild tamper protection
   if (parsed.guildId !== interaction.guild.id) {
-    await safeComponentReply(interaction, '❌ This security panel belongs to a different server.');
+    await safeComponentReply(interaction, formatStrictEmojiText('cancel', 'This security panel belongs to a different server.', interaction.guild));
     return { ok: false, reason: 'Cross-guild mismatch' };
   }
 
   if (!isSecurityAdmin(interaction.guild, interaction.member, interaction.user?.id)) {
-    await safeComponentReply(interaction, '❌ **Access Denied:** Only the Server Owner or an Administrator can operate THOR APEX Security panels.');
+    await safeComponentReply(interaction, formatStrictEmojiText('cancel', '**Access Denied:** Only the Server Owner or an Administrator can operate THOR APEX Security panels.', interaction.guild));
     return { ok: false, reason: 'Unauthorized' };
   }
 
@@ -94,7 +95,11 @@ async function safeComponentReply(interaction, payload, { preferUpdate = false }
       return await interaction.reply({ ...normalized, ephemeral: normalized.ephemeral ?? true });
     }
   } catch (err) {
-    console.error(redactSecrets(`[SecurityInteraction] Reply error: ${err?.message || err}`));
+    const code = err?.code;
+    const msg = String(err?.message || err);
+    const isExpired = code === 10062 || code === 40060 || /unknown interaction|already been acknowledged|expired/i.test(msg);
+    console.error(redactSecrets(`[SecurityInteraction] Reply error${isExpired ? ' (expired/acknowledged)' : ''}: ${msg}`));
+    return { ok: false, expired: isExpired, error: msg };
   }
   return null;
 }

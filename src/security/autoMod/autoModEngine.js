@@ -25,7 +25,8 @@ async function processAutoModMessage(message) {
     // Only skip if whitelisted or bot itself
     if (message.author.id === message.guild.client?.user?.id) return { intercepted: false };
   }
-  if (message.id && processedMessageIds.has(message.id)) {
+  const msgVersionKey = message.id ? `${message.id}:${message.editedTimestamp || 0}` : null;
+  if (msgVersionKey && processedMessageIds.has(msgVersionKey)) {
     return { intercepted: false, duplicate: true };
   }
 
@@ -46,7 +47,7 @@ async function processAutoModMessage(message) {
     return { intercepted: false };
   }
 
-  if (message.id) markSeen(message.id);
+  if (msgVersionKey) markSeen(msgVersionKey);
   const punishment = await executeAutoModPunishment(message, detection.moduleKey, detection.reason);
 
   return {

@@ -146,14 +146,15 @@ test('AM-V2-3: All 6 configurable punishment actions execute and reset to defaul
 test('AM-V2-4: Whitelist & Ignore channels/roles bypass AutoMod without disabling AntiNuke', async () => {
   _clearProcessedMessages();
   const gId = 'guild_am_wl_ig';
-  const msg = makeMsg({ guildId: gId, userId: 'wl_user', channelId: 'ig_ch', content: 'join discord.gg/test' });
+  const wlUserId = '888000000000000001';
+  const msg = makeMsg({ guildId: gId, userId: wlUserId, channelId: 'ig_ch', content: 'join discord.gg/test' });
 
   // Whitelist test
-  addAutoModWhitelist(gId, 'wl_user', 'user');
-  assert.equal(isAutoModWhitelisted(msg.guild, 'wl_user', false), true);
+  assert.equal(addAutoModWhitelist(gId, wlUserId, 'user').ok, true);
+  assert.equal(isAutoModWhitelisted(msg.guild, wlUserId, false), true);
   const resWl = await processAutoModMessage(msg);
   assert.equal(resWl.intercepted, false);
-  removeAutoModWhitelist(gId, 'wl_user', 'user');
+  assert.equal(removeAutoModWhitelist(gId, wlUserId, 'user').ok, true);
 
   // Ignore channel test
   addIgnoredChannel(gId, 'ig_ch');
@@ -181,4 +182,86 @@ test('AM-V2-5: Enable All / Disable All and all Black Chrome AutoMod panels rend
   assert.equal(buildAutoModStatusPanel(guild).embeds.length, 1);
   assert.equal(buildAutoModPunishmentPanel(guild, 'antiImageScam').embeds.length, 1);
   assert.equal(buildAutoModWhitelistPanel(guild, 1).embeds.length, 1);
+});
+
+test('AM-V2-6: Message edit deduplication inspects clean-to-bad & bad-to-worse edits while suppressing identical replays', async () => {
+  _clearProcessedMessages();
+  _resetAutoModTrackers();
+  const gId = `guild_am_edits_${Date.now()}`;
+  setAutoModPunishment(gId, 'antiInvites', 'warn');
+  setAutoModPunishment(gId, 'antiFakeNitroLinks', 'timeout', 600);
+
+  const msgId = `msg_edit_ver_${Date.now()}`;
+
+  // 1. Clean initial message -> not intercepted
+  const cleanMsg = { ...makeMsg({ guildId: gId, id: msgId, userId: '888000000000000011', content: 'hello friends' }), editedTimestamp: null };
+  const r1 = await processAutoModMessage(cleanMsg);
+  assert.equal(r1.intercepted, false);
+
+  // 2. Clean-to-bad edit (editedTimestamp = 1000) -> intercepted (antiInvites -> warn)
+  const badEdit1 = { ...makeMsg({ guildId: gId, id: msgId, userId: '888000000000000011', content: 'join discord.gg/bad1' }), editedTimestamp: 1000 };
+  const r2 = await processAutoModMessage(badEdit1);
+  assert.equal(r2.intercepted, true);
+  assert.equal(r2.moduleKey, 'antiInvites');
+
+  // 3. Repeated identical replay of same message version (same id + editedTimestamp = 1000) -> suppressed as duplicate
+  const dupReplay = { ...makeMsg({ guildId: gId, id: msgId, userId: '888000000000000011', content: 'join discord.gg/bad1' }), editedTimestamp: 1000 };
+  const r3 = await processAutoModMessage(dupReplay);
+  assert.equal(r3.intercepted, false);
+  assert.equal(r3.duplicate, true);
+
+  // 4. Bad-to-worse edit (new editedTimestamp = 2000) -> independently inspected & punished (antiFakeNitroLinks)
+  const worseEdit = { ...makeMsg({ guildId: gId, id: msgId, userId: '888000000000000011', content: 'free nitro at dlscord.gift/scam' }), editedTimestamp: 2000 };
+  const r4 = await processAutoModMessage(worseEdit);
+  assert.equal(r4.intercepted, true);
+  assert.equal(r4.moduleKey, 'antiFakeNitroLinks');
+
+  // 5. Repeated identical replay of worse version (same id + editedTimestamp = 2000) -> suppressed as duplicate
+  const r5 = await processAutoModMessage({ ...worseEdit });
+  assert.equal(r5.intercepted, false);
+  assert.equal(r5.duplicate, true);
+});
+
+test('AM-V2-7: AutoMod whitelist enforces Discord snowflakes and prevents same-bucket & cross-bucket duplicates', () => {
+  const gId = `guild_am_wl_val_${Date.now()}`;
+  const userId = '900000000000000001';
+  const botId = '900000000000000002';
+
+  // Invalid IDs rejected
+  for (const badId of ['', 'not-a-snowflake', '12345', 'abc123456789012345', null]) {
+    const res = addAutoModWhitelist(gId, badId, 'user');
+    assert.equal(res.ok, false, `Expected invalid ID "${badId}" to be rejected`);
+    assert.equal(res.invalidId, true);
+  }
+
+  // Valid user add & duplicate user prevention
+  assert.equal(addAutoModWhitelist(gId, userId, 'user').ok, true);
+  const dupUser = addAutoModWhitelist(gId, userId, 'user');
+  assert.equal(dupUser.ok, false);
+  assert.equal(dupUser.duplicate, true);
+
+  // Cross-bucket duplicate prevention (user ID cannot also be added as bot)
+  const crossUserToBot = addAutoModWhitelist(gId, userId, 'bot');
+  assert.equal(crossUserToBot.ok, false);
+  assert.equal(crossUserToBot.duplicate, true);
+
+  // Valid bot add, duplicate bot prevention, and cross-bucket bot-to-user prevention
+  assert.equal(addAutoModWhitelist(gId, botId, 'bot').ok, true);
+  const dupBot = addAutoModWhitelist(gId, botId, 'bot');
+  assert.equal(dupBot.ok, false);
+  assert.equal(dupBot.duplicate, true);
+
+  const crossBotToUser = addAutoModWhitelist(gId, botId, 'user');
+  assert.equal(crossBotToUser.ok, false);
+  assert.equal(crossBotToUser.duplicate, true);
+
+  // Existing JSON structure preserved
+  const cfg = getAutoModConfig(gId);
+  assert.deepEqual(cfg.whitelist.users, [userId]);
+  assert.deepEqual(cfg.whitelist.bots, [botId]);
+
+  // Clean removal & invalid remove rejection
+  assert.equal(removeAutoModWhitelist(gId, 'invalid', 'user').invalidId, true);
+  assert.equal(removeAutoModWhitelist(gId, userId, 'user').ok, true);
+  assert.equal(removeAutoModWhitelist(gId, botId, 'bot').ok, true);
 });

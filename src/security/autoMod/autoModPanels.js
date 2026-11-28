@@ -19,18 +19,71 @@ const { logAutoModConfigChange } = require('./autoModAudit');
 const { getGuildConfig } = require('../../config/guildConfig');
 const { THEME_COLORS, THEME_SYMBOLS, createSecurityEmbed } = require('../../utils/embedTheme');
 const { buildScopedId, validateSecurityInteraction, safeComponentReply } = require('../shared/securityInteraction');
-const { getSecurityEmoji } = require('../shared/securityEmojiMap');
+const {
+  getSecurityEmoji,
+  getStrictCustomEmoji,
+  formatStrictEmojiText,
+  applyStrictButtonEmoji,
+  withStrictOptionEmoji,
+} = require('../shared/securityEmojiMap');
 
 const PREFIX = 'am';
 
 const ACTION_LABELS = Object.freeze({
-  warn: 'Warning',
-  delete: 'Delete Message',
+  warn: 'Warn',
+  delete: 'Delete',
   timeout: 'Timeout',
   kick: 'Kick',
   ban: 'Ban',
-  timeout_delete: 'Timeout + Delete Message',
+  timeout_delete: 'Timeout + Delete',
 });
+
+const ACTION_DESCRIPTIONS = Object.freeze({
+  warn: 'Issues an official warning without removing the member.',
+  delete: 'Deletes the offending message immediately.',
+  timeout: 'Temporarily mutes the member for the configured duration.',
+  kick: 'Removes the member from the server.',
+  ban: 'Permanently bans the member from the server.',
+  timeout_delete: 'Deletes the offending message and times out the member.',
+});
+
+const ACTION_EMOJI_KEYS = Object.freeze({
+  warn: 'warning',
+  delete: 'trash',
+  timeout: 'timeout',
+  kick: 'kick',
+  ban: 'ban',
+  timeout_delete: 'punish',
+});
+
+const TIMEOUT_DURATION_PRESETS = Object.freeze([
+  { seconds: 60, label: '1 Minute (60s)' },
+  { seconds: 120, label: '2 Minutes (120s)' },
+  { seconds: 180, label: '3 Minutes (180s)' },
+  { seconds: 300, label: '5 Minutes (300s)' },
+  { seconds: 600, label: '10 Minutes (600s)' },
+  { seconds: 900, label: '15 Minutes (900s)' },
+  { seconds: 1800, label: '30 Minutes (1800s)' },
+  { seconds: 3600, label: '1 Hour (3600s)' },
+  { seconds: 21600, label: '6 Hours (21600s)' },
+  { seconds: 43200, label: '12 Hours (43200s)' },
+  { seconds: 86400, label: '24 Hours (86400s)' },
+  { seconds: 604800, label: '7 Days (604800s)' },
+  { seconds: 2419200, label: '28 Days (2419200s)' },
+]);
+
+function isTimeoutAction(action) {
+  return action === 'timeout' || action === 'timeout_delete';
+}
+
+function formatDurationLabel(seconds) {
+  const sec = Number(seconds);
+  if (!Number.isFinite(sec) || sec <= 0) return '0s';
+  if (sec % 86400 === 0) return `${sec / 86400}d`;
+  if (sec % 3600 === 0) return `${sec / 3600}h`;
+  if (sec % 60 === 0) return `${sec / 60}m`;
+  return `${sec}s`;
+}
 
 function renderAutoModLines(cfg, guild = null) {
   const eOn = getSecurityEmoji('enabled', guild);
@@ -157,35 +210,88 @@ function buildAutoModStatusPanel(guild) {
   return { embeds: [embed], components: [row] };
 }
 
-function buildAutoModPunishmentPanel(guild, selectedKey = 'antiSpam') {
+function buildAutoModPunishmentPanel(guild, selectedKey = 'antiSpam', { notice = null, customEmojiMap = null } = {}) {
   const cfg = getAutoModConfig(guild.id, guild.name);
   const mod = AUTOMOD_MODULES.find(m => m.key === selectedKey) || AUTOMOD_MODULES[0];
   const current = cfg.punishments?.[mod.key] || { action: mod.defaultAction, timeoutSec: mod.defaultTimeoutSec };
+  const usesTimeout = isTimeoutAction(current.action);
+  const isModActive = Boolean(cfg.modules?.[mod.key]);
+  const emojiOpts = { customMap: customEmojiMap };
+
+  const eOn = getStrictCustomEmoji('enabled', guild, emojiOpts);
+  const eOff = getStrictCustomEmoji('disabled', guild, emojiOpts);
+  const eSelected = getStrictCustomEmoji('selected', guild, emojiOpts);
+
+  const moduleLines = AUTOMOD_MODULES.map((m, idx) => {
+    const active = Boolean(cfg.modules?.[m.key]);
+    const p = cfg.punishments?.[m.key] || { action: m.defaultAction, timeoutSec: m.defaultTimeoutSec };
+    const pLabel = ACTION_LABELS[p.action] || p.action;
+    const durSuffix = isTimeoutAction(p.action) ? ` ${formatDurationLabel(p.timeoutSec)}` : '';
+    const statusBadge = active ? (eOn ? `${eOn} ON` : 'ON') : (eOff ? `${eOff} OFF` : 'OFF');
+    const marker = m.key === mod.key ? `${eSelected || THEME_SYMBOLS.ARROW} ` : '';
+    return `\`${String(idx + 1).padStart(2, '0')}\` ${marker}**${m.label}** ${THEME_SYMBOLS.DOT} ${statusBadge} ${THEME_SYMBOLS.DOT} \`${pLabel}${durSuffix}\``;
+  }).join('\n');
+
+  const activeCount = AUTOMOD_MODULES.filter(m => cfg.modules?.[m.key]).length;
+  const noticeBlock = notice ? `${notice}\n` : '';
+  const selectedStatusText = isModActive
+    ? formatStrictEmojiText('enabled', 'ACTIVE', guild, emojiOpts)
+    : formatStrictEmojiText('disabled', 'OFF', guild, emojiOpts);
+  const headerBanner = formatStrictEmojiText('punish', `**AUTOMOD PUNISHMENT MATRIX** ${THEME_SYMBOLS.DOT} \`${activeCount}/${AUTOMOD_MODULES.length} ACTIVE\``, guild, emojiOpts);
 
   const embed = createSecurityEmbed(
     `AUTOMOD PUNISHMENT MATRIX — ${guild.name}`,
+    `${noticeBlock}${headerBanner}\n` +
     `${THEME_SYMBOLS.DIVIDER}\n` +
-    `**SELECTED MODULE:** \`${mod.label}\`\n` +
-    `**CURRENT PUNISHMENT:** \`${ACTION_LABELS[current.action] || current.action}\`\n` +
-    `**TIMEOUT DURATION:** \`${current.timeoutSec}s\`\n` +
-    `**DEFAULT:** \`${ACTION_LABELS[mod.defaultAction]}\` (\`${mod.defaultTimeoutSec}s\`)\n` +
+    `**ENGINE:** ${cfg.enabled ? formatStrictEmojiText('enabled', '`ACTIVE`', guild, emojiOpts) : formatStrictEmojiText('disabled', '`DISABLED`', guild, emojiOpts)} ${THEME_SYMBOLS.DOT} **SELECTED:** \`${mod.label}\`\n` +
     `${THEME_SYMBOLS.DIVIDER}\n` +
-    `*Choose a module and punishment action below. Use \`/automod punishment\` to set custom timeout seconds.*`,
-    { color: THEME_COLORS.SILVER }
+    `${moduleLines}\n` +
+    `${THEME_SYMBOLS.DIVIDER}`,
+    {
+      color: THEME_COLORS.SILVER,
+      fields: [
+        {
+          name: formatStrictEmojiText('settings', 'Selected Module', guild, emojiOpts),
+          value: `**${mod.label}** (${selectedStatusText})`,
+          inline: true,
+        },
+        {
+          name: formatStrictEmojiText('punish', 'Current Punishment', guild, emojiOpts),
+          value: `\`${ACTION_LABELS[current.action] || current.action}\``,
+          inline: true,
+        },
+        {
+          name: formatStrictEmojiText('timeout', 'Timeout Duration', guild, emojiOpts),
+          value: usesTimeout
+            ? `\`${formatDurationLabel(current.timeoutSec)}\` (\`${current.timeoutSec}s\`)`
+            : '`N/A` *(Timeout only)*',
+          inline: true,
+        },
+        {
+          name: formatStrictEmojiText('shield', 'Action Behavior & Default', guild, emojiOpts),
+          value: `${ACTION_DESCRIPTIONS[current.action] || 'Custom enforcement policy.'}\nDefault: \`${ACTION_LABELS[mod.defaultAction]}\`${isTimeoutAction(mod.defaultAction) ? ` (\`${formatDurationLabel(mod.defaultTimeoutSec)}\`)` : ''}`,
+          inline: false,
+        },
+      ],
+      footer: 'THOR APEX • AutoMod Punishment Matrix • Changes persist automatically',
+    }
   );
 
   const rowModule = new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(buildScopedId(PREFIX, guild.id, 'pun_sel_mod'))
-      .setPlaceholder('Select AutoMod module...')
+      .setPlaceholder('Select an AutoMod module (19 total)...')
       .addOptions(
-        AUTOMOD_MODULES.map(m => ({
-          label: m.label,
-          value: m.key,
-          description: `Current: ${ACTION_LABELS[cfg.punishments?.[m.key]?.action || m.defaultAction]}`,
-          emoji: '⚖️',
-          default: m.key === mod.key,
-        }))
+        AUTOMOD_MODULES.map(m => {
+          const p = cfg.punishments?.[m.key] || { action: m.defaultAction, timeoutSec: m.defaultTimeoutSec };
+          const durText = isTimeoutAction(p.action) ? ` (${formatDurationLabel(p.timeoutSec)})` : '';
+          return withStrictOptionEmoji({
+            label: m.label,
+            value: m.key,
+            description: `Current: ${ACTION_LABELS[p.action] || p.action}${durText}`,
+            default: m.key === mod.key,
+          }, 'punish', guild, emojiOpts);
+        })
       )
   );
 
@@ -194,23 +300,58 @@ function buildAutoModPunishmentPanel(guild, selectedKey = 'antiSpam') {
       .setCustomId(buildScopedId(PREFIX, guild.id, 'pun_sel_act', mod.key))
       .setPlaceholder('Select punishment action...')
       .addOptions(
-        VALID_AUTOMOD_ACTIONS.map(act => ({
+        VALID_AUTOMOD_ACTIONS.map(act => withStrictOptionEmoji({
           label: ACTION_LABELS[act],
           value: act,
-          description: `Set ${mod.label} to ${ACTION_LABELS[act]}`,
-          emoji: act === 'ban' ? '🔨' : act === 'kick' ? '👢' : act === 'warn' ? '⚠️' : act === 'delete' ? '🗑️' : '⏳',
+          description: `Set ${mod.label} punishment to ${ACTION_LABELS[act]}`,
           default: act === current.action,
-        }))
+        }, ACTION_EMOJI_KEYS[act], guild, emojiOpts))
+      )
+  );
+
+  const durationChoices = TIMEOUT_DURATION_PRESETS.some(p => p.seconds === current.timeoutSec)
+    ? TIMEOUT_DURATION_PRESETS
+    : [{ seconds: current.timeoutSec, label: `Custom (${formatDurationLabel(current.timeoutSec)} / ${current.timeoutSec}s)` }, ...TIMEOUT_DURATION_PRESETS];
+
+  const rowDuration = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(buildScopedId(PREFIX, guild.id, 'pun_sel_dur', mod.key))
+      .setPlaceholder(
+        usesTimeout
+          ? `Select timeout duration (current: ${formatDurationLabel(current.timeoutSec)})...`
+          : 'Timeout duration (applicable to Timeout / Timeout + Delete)'
+      )
+      .setDisabled(!usesTimeout)
+      .addOptions(
+        durationChoices.map(preset => withStrictOptionEmoji({
+          label: preset.label,
+          value: String(preset.seconds),
+          description: `Timeout ${mod.label} offenders for ${preset.label}`,
+          default: preset.seconds === current.timeoutSec,
+        }, 'timeout', guild, emojiOpts))
       )
   );
 
   const rowButtons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'save')).setLabel('Save').setEmoji('✅').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'pun_reset', mod.key)).setLabel('Reset to Default').setEmoji('🔄').setStyle(ButtonStyle.Danger),
-    new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'nav_status')).setLabel('Status').setEmoji('🛡️').setStyle(ButtonStyle.Secondary),
+    applyStrictButtonEmoji(
+      new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'pun_save', mod.key)).setLabel('Save').setStyle(ButtonStyle.Success),
+      'confirm', guild, emojiOpts
+    ),
+    applyStrictButtonEmoji(
+      new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'pun_reset', mod.key)).setLabel('Reset Default').setStyle(ButtonStyle.Danger),
+      'refresh', guild, emojiOpts
+    ),
+    applyStrictButtonEmoji(
+      new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'nav_punish', mod.key)).setLabel('Refresh').setStyle(ButtonStyle.Secondary),
+      'refresh', guild, emojiOpts
+    ),
+    applyStrictButtonEmoji(
+      new ButtonBuilder().setCustomId(buildScopedId(PREFIX, guild.id, 'nav_status')).setLabel('Back').setStyle(ButtonStyle.Secondary),
+      'shield', guild, emojiOpts
+    ),
   );
 
-  return { embeds: [embed], components: [rowModule, rowAction, rowButtons] };
+  return { embeds: [embed], components: [rowModule, rowAction, rowDuration, rowButtons] };
 }
 
 function buildAutoModWhitelistPanel(guild, page = 1) {
@@ -280,85 +421,144 @@ async function handleAutoModComponent(interaction) {
   const { guild, user } = interaction;
   const { action, arg } = check.parsed;
 
-  if (action === 'sel_toggle' && interaction.isStringSelectMenu()) {
-    const modKey = interaction.values[0];
-    const cfg = getAutoModConfig(guild.id, guild.name);
-    const res = setAutoModModule(guild.id, modKey, !cfg.modules?.[modKey]);
-    if (!res.ok) return safeComponentReply(interaction, `⚠️ ${res.reason}`);
-    logAutoModConfigChange(guild, user.id, `Module \`${modKey}\` → **${res.config.modules[modKey] ? 'ENABLED' : 'DISABLED'}**`);
-    return safeComponentReply(interaction, buildAutoModEnablePanel(guild), { preferUpdate: true });
-  }
+  try {
+    if (action === 'sel_toggle' && interaction.isStringSelectMenu()) {
+      const modKey = interaction.values[0];
+      const cfg = getAutoModConfig(guild.id, guild.name);
+      const res = setAutoModModule(guild.id, modKey, !cfg.modules?.[modKey]);
+      if (!res.ok) return safeComponentReply(interaction, formatStrictEmojiText('warning', res.reason, guild));
+      logAutoModConfigChange(guild, user.id, `Module \`${modKey}\` → **${res.config.modules[modKey] ? 'ENABLED' : 'DISABLED'}**`);
+      return safeComponentReply(interaction, buildAutoModEnablePanel(guild), { preferUpdate: true });
+    }
 
-  if (action === 'sel_disable' && interaction.isStringSelectMenu()) {
-    const modKey = interaction.values[0];
-    setAutoModModule(guild.id, modKey, false);
-    logAutoModConfigChange(guild, user.id, `Module \`${modKey}\` → **DISABLED**`, 'warning');
-    return safeComponentReply(interaction, buildAutoModDisablePanel(guild), { preferUpdate: true });
-  }
+    if (action === 'sel_disable' && interaction.isStringSelectMenu()) {
+      const modKey = interaction.values[0];
+      setAutoModModule(guild.id, modKey, false);
+      logAutoModConfigChange(guild, user.id, `Module \`${modKey}\` → **DISABLED**`, 'warning');
+      return safeComponentReply(interaction, buildAutoModDisablePanel(guild), { preferUpdate: true });
+    }
 
-  if (action === 'confirm_enable_all') {
-    return safeComponentReply(interaction, buildAutoModConfirmation(guild.id, 'CONFIRM: ENABLE ALL AUTOMOD MODULES', 'Enable all **19 AutoMod detection modules**?', 'exec_enable_all', 'nav_enable'), { preferUpdate: true });
-  }
-  if (action === 'confirm_disable_all') {
-    return safeComponentReply(interaction, buildAutoModConfirmation(guild.id, 'CONFIRM: DISABLE ALL AUTOMOD MODULES', '⚠️ Disable all **19 AutoMod detection modules**? (AntiNuke remains unaffected)', 'exec_disable_all', 'nav_disable'), { preferUpdate: true });
-  }
-  if (action === 'exec_enable_all') {
-    setAllAutoModModules(guild.id, true);
-    logAutoModConfigChange(guild, user.id, 'Enabled ALL 19 AutoMod modules', 'success');
-    return safeComponentReply(interaction, buildAutoModEnablePanel(guild), { preferUpdate: true });
-  }
-  if (action === 'exec_disable_all') {
-    setAllAutoModModules(guild.id, false);
-    logAutoModConfigChange(guild, user.id, 'Disabled ALL 19 AutoMod modules', 'warning');
-    return safeComponentReply(interaction, buildAutoModDisablePanel(guild), { preferUpdate: true });
-  }
-  if (action === 'save') {
-    saveAutoModConfig(guild.id, getAutoModConfig(guild.id, guild.name));
-    return safeComponentReply(interaction, '✅ **AutoMod configuration saved to persistent storage.**');
-  }
-  if (action === 'nav_enable') return safeComponentReply(interaction, buildAutoModEnablePanel(guild), { preferUpdate: true });
-  if (action === 'nav_disable') return safeComponentReply(interaction, buildAutoModDisablePanel(guild), { preferUpdate: true });
-  if (action === 'nav_status') return safeComponentReply(interaction, buildAutoModStatusPanel(guild), { preferUpdate: true });
-  if (action === 'nav_punish') return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, arg || 'antiSpam'), { preferUpdate: true });
+    if (action === 'confirm_enable_all') {
+      return safeComponentReply(interaction, buildAutoModConfirmation(guild.id, 'CONFIRM: ENABLE ALL AUTOMOD MODULES', 'Enable all **19 AutoMod detection modules**?', 'exec_enable_all', 'nav_enable'), { preferUpdate: true });
+    }
+    if (action === 'confirm_disable_all') {
+      return safeComponentReply(interaction, buildAutoModConfirmation(guild.id, 'CONFIRM: DISABLE ALL AUTOMOD MODULES', '⚠️ Disable all **19 AutoMod detection modules**? (AntiNuke remains unaffected)', 'exec_disable_all', 'nav_disable'), { preferUpdate: true });
+    }
+    if (action === 'exec_enable_all') {
+      setAllAutoModModules(guild.id, true);
+      logAutoModConfigChange(guild, user.id, 'Enabled ALL 19 AutoMod modules', 'success');
+      return safeComponentReply(interaction, buildAutoModEnablePanel(guild), { preferUpdate: true });
+    }
+    if (action === 'exec_disable_all') {
+      setAllAutoModModules(guild.id, false);
+      logAutoModConfigChange(guild, user.id, 'Disabled ALL 19 AutoMod modules', 'warning');
+      return safeComponentReply(interaction, buildAutoModDisablePanel(guild), { preferUpdate: true });
+    }
+    if (action === 'save') {
+      saveAutoModConfig(guild.id, getAutoModConfig(guild.id, guild.name));
+      return safeComponentReply(interaction, formatStrictEmojiText('confirm', '**AutoMod configuration saved to persistent storage.**', guild));
+    }
+    if (action === 'nav_enable') return safeComponentReply(interaction, buildAutoModEnablePanel(guild), { preferUpdate: true });
+    if (action === 'nav_disable') return safeComponentReply(interaction, buildAutoModDisablePanel(guild), { preferUpdate: true });
+    if (action === 'nav_status') return safeComponentReply(interaction, buildAutoModStatusPanel(guild), { preferUpdate: true });
+    if (action === 'nav_punish') {
+      const validKey = AUTOMOD_MODULES.some(m => m.key === arg) ? arg : 'antiSpam';
+      return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, validKey), { preferUpdate: true });
+    }
 
-  if (action === 'pun_sel_mod' && interaction.isStringSelectMenu()) {
-    return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, interaction.values[0]), { preferUpdate: true });
-  }
-  if (action === 'pun_sel_act' && interaction.isStringSelectMenu()) {
-    const modKey = arg || 'antiSpam';
-    const newAct = interaction.values[0];
-    setAutoModPunishment(guild.id, modKey, newAct);
-    logAutoModConfigChange(guild, user.id, `Punishment for \`${modKey}\` → \`${newAct}\``);
-    return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, modKey), { preferUpdate: true });
-  }
-  if (action === 'pun_reset') {
-    resetAutoModPunishment(guild.id, arg || null);
-    logAutoModConfigChange(guild, user.id, `Reset punishment for \`${arg || 'ALL'}\` to default`);
-    return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, arg || 'antiSpam'), { preferUpdate: true });
-  }
-  if (action === 'wl_page') {
-    return safeComponentReply(interaction, buildAutoModWhitelistPanel(guild, parseInt(arg, 10) || 1), { preferUpdate: true });
-  }
-  if (action === 'wl_confirm_rm' && interaction.isStringSelectMenu()) {
-    const val = interaction.values[0];
-    return safeComponentReply(interaction, buildAutoModConfirmation(guild.id, 'CONFIRM AUTOMOD WHITELIST REMOVAL', `Remove \`${val}\` from AutoMod whitelist?`, 'wl_exec_rm', 'wl_page', val), { preferUpdate: true });
-  }
-  if (action === 'wl_exec_rm') {
-    const [type, targetId] = arg.split(':');
-    removeAutoModWhitelist(guild.id, targetId, type);
-    logAutoModConfigChange(guild, user.id, `Removed ${type} \`${targetId}\` from AutoMod whitelist`);
-    return safeComponentReply(interaction, buildAutoModWhitelistPanel(guild, 1), { preferUpdate: true });
-  }
-  if (action === 'ignore_exec_reset') {
-    resetAutoModIgnores(guild.id);
-    logAutoModConfigChange(guild, user.id, 'Reset all AutoMod ignored channels and roles', 'warning');
-    return safeComponentReply(interaction, '✅ **All AutoMod ignored channels and roles have been reset.**', { preferUpdate: true });
+    if (action === 'pun_sel_mod' && interaction.isStringSelectMenu()) {
+      const selectedMod = interaction.values?.[0];
+      if (!AUTOMOD_MODULES.some(m => m.key === selectedMod)) {
+        return safeComponentReply(interaction, formatStrictEmojiText('warning', 'Invalid AutoMod module selection.', guild));
+      }
+      return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, selectedMod), { preferUpdate: true });
+    }
+    if (action === 'pun_sel_act' && interaction.isStringSelectMenu()) {
+      const modKey = arg || 'antiSpam';
+      const newAct = interaction.values?.[0];
+      if (!AUTOMOD_MODULES.some(m => m.key === modKey) || !VALID_AUTOMOD_ACTIONS.includes(newAct)) {
+        return safeComponentReply(interaction, formatStrictEmojiText('warning', 'Invalid module or punishment action selected.', guild));
+      }
+      const res = setAutoModPunishment(guild.id, modKey, newAct);
+      if (!res.ok) return safeComponentReply(interaction, formatStrictEmojiText('warning', res.reason, guild));
+      const modMeta = AUTOMOD_MODULES.find(m => m.key === modKey);
+      logAutoModConfigChange(guild, user.id, `Punishment for \`${modKey}\` → \`${newAct}\``);
+      const notice = formatStrictEmojiText(
+        'confirm',
+        `Updated **${modMeta?.label || modKey}** punishment to \`${ACTION_LABELS[newAct]}\`${isTimeoutAction(newAct) ? ` (\`${formatDurationLabel(res.punishment.timeoutSec)}\`)` : ''}.`,
+        guild
+      );
+      return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, modKey, { notice }), { preferUpdate: true });
+    }
+    if (action === 'pun_sel_dur' && interaction.isStringSelectMenu()) {
+      const modKey = arg || 'antiSpam';
+      const parsedSec = parseInt(interaction.values?.[0], 10);
+      if (!AUTOMOD_MODULES.some(m => m.key === modKey)) {
+        return safeComponentReply(interaction, formatStrictEmojiText('warning', 'Invalid AutoMod module.', guild));
+      }
+      if (!Number.isInteger(parsedSec) || parsedSec < 10 || parsedSec > 28 * 86400) {
+        return safeComponentReply(interaction, formatStrictEmojiText('warning', 'Invalid timeout duration selected (must be between 10s and 28 days).', guild));
+      }
+      const cfg = getAutoModConfig(guild.id, guild.name);
+      const current = cfg.punishments?.[modKey];
+      if (!current || !isTimeoutAction(current.action)) {
+        return safeComponentReply(interaction, formatStrictEmojiText('warning', 'Timeout duration only applies when the punishment action is Timeout or Timeout + Delete.', guild));
+      }
+      const res = setAutoModPunishment(guild.id, modKey, current.action, parsedSec);
+      if (!res.ok) return safeComponentReply(interaction, formatStrictEmojiText('warning', res.reason, guild));
+      const modMeta = AUTOMOD_MODULES.find(m => m.key === modKey);
+      logAutoModConfigChange(guild, user.id, `Timeout duration for \`${modKey}\` → \`${parsedSec}s\``);
+      const notice = formatStrictEmojiText(
+        'confirm',
+        `Updated **${modMeta?.label || modKey}** timeout duration to \`${formatDurationLabel(res.punishment.timeoutSec)}\` (\`${res.punishment.timeoutSec}s\`).`,
+        guild
+      );
+      return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, modKey, { notice }), { preferUpdate: true });
+    }
+    if (action === 'pun_save') {
+      const modKey = AUTOMOD_MODULES.some(m => m.key === arg) ? arg : 'antiSpam';
+      saveAutoModConfig(guild.id, getAutoModConfig(guild.id, guild.name));
+      const notice = formatStrictEmojiText('confirm', 'AutoMod punishment configuration saved to persistent storage.', guild);
+      return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, modKey, { notice }), { preferUpdate: true });
+    }
+    if (action === 'pun_reset') {
+      const targetMod = arg && AUTOMOD_MODULES.some(m => m.key === arg) ? arg : 'antiSpam';
+      const res = resetAutoModPunishment(guild.id, targetMod);
+      if (!res.ok) return safeComponentReply(interaction, formatStrictEmojiText('warning', res.reason, guild));
+      const modMeta = AUTOMOD_MODULES.find(m => m.key === targetMod);
+      logAutoModConfigChange(guild, user.id, `Reset punishment for \`${targetMod}\` to default`);
+      const notice = formatStrictEmojiText('confirm', `Reset **${modMeta?.label || targetMod}** punishment to default.`, guild);
+      return safeComponentReply(interaction, buildAutoModPunishmentPanel(guild, targetMod, { notice }), { preferUpdate: true });
+    }
+    if (action === 'wl_page') {
+      return safeComponentReply(interaction, buildAutoModWhitelistPanel(guild, parseInt(arg, 10) || 1), { preferUpdate: true });
+    }
+    if (action === 'wl_confirm_rm' && interaction.isStringSelectMenu()) {
+      const val = interaction.values[0];
+      return safeComponentReply(interaction, buildAutoModConfirmation(guild.id, 'CONFIRM AUTOMOD WHITELIST REMOVAL', `Remove \`${val}\` from AutoMod whitelist?`, 'wl_exec_rm', 'wl_page', val), { preferUpdate: true });
+    }
+    if (action === 'wl_exec_rm') {
+      const [type, targetId] = arg.split(':');
+      removeAutoModWhitelist(guild.id, targetId, type);
+      logAutoModConfigChange(guild, user.id, `Removed ${type} \`${targetId}\` from AutoMod whitelist`);
+      return safeComponentReply(interaction, buildAutoModWhitelistPanel(guild, 1), { preferUpdate: true });
+    }
+    if (action === 'ignore_exec_reset') {
+      resetAutoModIgnores(guild.id);
+      logAutoModConfigChange(guild, user.id, 'Reset all AutoMod ignored channels and roles', 'warning');
+      return safeComponentReply(interaction, formatStrictEmojiText('confirm', '**All AutoMod ignored channels and roles have been reset.**', guild), { preferUpdate: true });
+    }
+  } catch (err) {
+    console.error(`[AutoModPanel] Component error: ${err?.message || err}`);
+    return safeComponentReply(interaction, formatStrictEmojiText('warning', 'An error occurred while processing this AutoMod action. Please try again.', guild));
   }
 
   return true;
 }
 
 module.exports = {
+  ACTION_LABELS,
+  TIMEOUT_DURATION_PRESETS,
   buildAutoModEnablePanel,
   buildAutoModDisablePanel,
   buildAutoModStatusPanel,

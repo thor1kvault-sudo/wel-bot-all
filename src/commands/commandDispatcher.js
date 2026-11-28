@@ -989,8 +989,9 @@ async function _dispatchCommandInner(interaction, context = {}) {
   // ─────────────────────────────────────────────────────────────
   if (commandName === 'antinuke') {
     const { isSecurityAdmin } = require('../security/shared/securityPermissions');
+    const { formatStrictEmojiText } = require('../security/shared/securityEmojiMap');
     if (!isSecurityAdmin(guild, member, user.id)) {
-      return safeReply(interaction, '❌ **Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AntiNuke.', true);
+      return safeReply(interaction, formatStrictEmojiText('cancel', '**Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AntiNuke.', guild), true);
     }
 
     const {
@@ -999,11 +1000,6 @@ async function _dispatchCommandInner(interaction, context = {}) {
       buildAntiNukeStatusPanel,
       buildAntiNukeWhitelistPanel,
     } = require('../security/antiNuke/antiNukePanels');
-    const {
-      addAntiNukeWhitelist,
-      removeAntiNukeWhitelist,
-    } = require('../security/antiNuke/antiNukeWhitelist');
-    const { dispatchSecurityLog } = require('../security/shared/securityLogger');
 
     const sub = interaction.options.getSubcommand(false) || 'status';
     if (sub === 'enable') return safeReply(interaction, buildAntiNukeEnablePanel(guild), true);
@@ -1011,35 +1007,6 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'status') return safeReply(interaction, buildAntiNukeStatusPanel(guild), true);
 
     if (sub === 'whitelist') {
-      const action = interaction.options.getString('action') || 'list';
-      const target = interaction.options.getUser('target');
-
-      if (action === 'add_user' || action === 'add_bot') {
-        if (!target) return safeReply(interaction, '❌ Please specify a `target` user or bot.', true);
-        const type = action === 'add_bot' || target.bot ? 'bot' : 'user';
-        const res = addAntiNukeWhitelist(guild.id, target.id, type);
-        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
-        dispatchSecurityLog(guild, 'antiNuke', {
-          title: 'ANTINUKE WHITELIST UPDATED',
-          severity: 'info',
-          description: `**Administrator:** <@${user.id}>\n**Added ${type}:** <@${target.id}> (\`${target.id}\`)`,
-        });
-        return safeReply(interaction, { content: `✅ Added **${type}** <@${target.id}> to the AntiNuke whitelist.`, ...buildAntiNukeWhitelistPanel(guild, 1) }, true);
-      }
-
-      if (action === 'remove_user' || action === 'remove_bot') {
-        if (!target) return safeReply(interaction, '❌ Please specify a `target` user or bot.', true);
-        const type = action === 'remove_bot' || target.bot ? 'bot' : 'user';
-        const res = removeAntiNukeWhitelist(guild.id, target.id, type);
-        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
-        dispatchSecurityLog(guild, 'antiNuke', {
-          title: 'ANTINUKE WHITELIST UPDATED',
-          severity: 'warning',
-          description: `**Administrator:** <@${user.id}>\n**Removed ${type}:** <@${target.id}> (\`${target.id}\`)`,
-        });
-        return safeReply(interaction, { content: `🗑️ Removed **${type}** <@${target.id}> from the AntiNuke whitelist.`, ...buildAntiNukeWhitelistPanel(guild, 1) }, true);
-      }
-
       return safeReply(interaction, buildAntiNukeWhitelistPanel(guild, 1), true);
     }
   }
@@ -1049,8 +1016,9 @@ async function _dispatchCommandInner(interaction, context = {}) {
   // ─────────────────────────────────────────────────────────────
   if (commandName === 'automod') {
     const { isSecurityAdmin } = require('../security/shared/securityPermissions');
+    const { formatStrictEmojiText } = require('../security/shared/securityEmojiMap');
     if (!isSecurityAdmin(guild, member, user.id)) {
-      return safeReply(interaction, '❌ **Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AutoMod.', true);
+      return safeReply(interaction, formatStrictEmojiText('cancel', '**Access Denied:** Only the Server Owner or an Administrator can manage THOR APEX AutoMod.', guild), true);
     }
 
     const {
@@ -1061,7 +1029,6 @@ async function _dispatchCommandInner(interaction, context = {}) {
       buildAutoModWhitelistPanel,
       buildAutoModConfirmation,
     } = require('../security/autoMod/autoModPanels');
-    const { setAutoModPunishment } = require('../security/autoMod/autoModConfig');
     const { addAutoModWhitelist, removeAutoModWhitelist } = require('../security/autoMod/autoModWhitelist');
     const {
       addIgnoredChannel,
@@ -1123,15 +1090,7 @@ async function _dispatchCommandInner(interaction, context = {}) {
     if (sub === 'status') return safeReply(interaction, buildAutoModStatusPanel(guild), true);
 
     if (sub === 'punishment') {
-      const modKey = interaction.options.getString('module') || 'antiSpam';
-      const action = interaction.options.getString('action');
-      const timeoutSec = interaction.options.getInteger?.('timeout_seconds') ?? null;
-      if (action) {
-        const res = setAutoModPunishment(guild.id, modKey, action, timeoutSec);
-        if (!res.ok) return safeReply(interaction, `⚠️ ${res.reason}`, true);
-        logAutoModConfigChange(guild, user.id, `Updated punishment for \`${modKey}\` → \`${action}\` (${res.punishment.timeoutSec}s)`);
-      }
-      return safeReply(interaction, buildAutoModPunishmentPanel(guild, modKey), true);
+      return safeReply(interaction, buildAutoModPunishmentPanel(guild, 'antiSpam'), true);
     }
 
     if (sub === 'whitelist') {

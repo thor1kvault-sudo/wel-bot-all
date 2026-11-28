@@ -38,6 +38,7 @@ const { registerAntiNukeGatewayListeners } = require('./src/security/antiNuke/an
 const { handleAntiNukeComponent } = require('./src/security/antiNuke/antiNukePanels');
 const { processAutoModMessage } = require('./src/security/autoMod/autoModEngine');
 const { handleAutoModComponent } = require('./src/security/autoMod/autoModPanels');
+const { initApplicationEmojis, ensureApplicationEmojisLoaded } = require('./src/security/shared/securityEmojiMap');
 
 // Setup FFMPEG static if present & verify Linux permissions
 try {
@@ -636,6 +637,9 @@ async function startBot() {
     console.log('Connected Servers: ' + client.guilds.cache.size);
     client.guilds.cache.forEach(g => console.log(`  • ${g.name} (${g.id})`));
     console.log('=======================================================');
+
+    // Fetch and verify Discord Application Emojis before serving security panels
+    await initApplicationEmojis(client);
 
     // Cache invites for each guild
     for (const g of client.guilds.cache.values()) {
@@ -1404,12 +1408,14 @@ async function startBot() {
   client.on('interactionCreate', async (interaction) => {
     try {
       // 0. Black Chrome AntiNuke & AutoMod Interactive Panels
-      if ((interaction.isButton() || interaction.isStringSelectMenu()) && typeof interaction.customId === 'string') {
+      if ((interaction.isButton() || interaction.isStringSelectMenu() || (typeof interaction.isUserSelectMenu === 'function' && interaction.isUserSelectMenu())) && typeof interaction.customId === 'string') {
         if (interaction.customId.startsWith('an:')) {
+          await ensureApplicationEmojisLoaded(client);
           await handleAntiNukeComponent(interaction);
           return;
         }
         if (interaction.customId.startsWith('am:')) {
+          await ensureApplicationEmojisLoaded(client);
           await handleAutoModComponent(interaction);
           return;
         }

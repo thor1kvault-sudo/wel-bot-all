@@ -3,6 +3,12 @@
 const { getAntiNukeConfig, saveAntiNukeConfig } = require('./antiNukeConfig');
 const { isImmuneActor } = require('../shared/securityPermissions');
 
+const DISCORD_SNOWFLAKE_RE = /^\d{17,20}$/;
+
+function isValidSnowflake(id) {
+  return typeof id === 'string' && DISCORD_SNOWFLAKE_RE.test(id.trim());
+}
+
 /**
  * Checks whether a user or bot is explicitly whitelisted for AntiNuke.
  * Never automatically trusts arbitrary bots.
@@ -18,25 +24,32 @@ function isAntiNukeWhitelisted(guild, userId, isBot = false) {
 }
 
 function addAntiNukeWhitelist(guildId, targetId, type = 'user') {
-  if (!guildId || !targetId) return { ok: false, reason: 'Invalid guild or target ID' };
-  const cfg = getAntiNukeConfig(guildId);
-  const bucket = type === 'bot' ? cfg.whitelist.bots : cfg.whitelist.users;
-  if (bucket.includes(targetId)) {
-    return { ok: false, duplicate: true, reason: `ID \`${targetId}\` is already in the AntiNuke ${type} whitelist.` };
+  if (!guildId || !targetId || typeof targetId !== 'string' || !targetId.trim()) {
+    return { ok: false, reason: 'Invalid guild or target ID' };
   }
-  bucket.push(targetId);
+  const cleanId = targetId.trim();
+  const normalizedType = type === 'bot' ? 'bot' : 'user';
+  const cfg = getAntiNukeConfig(guildId);
+  if (cfg.whitelist.users.includes(cleanId) || cfg.whitelist.bots.includes(cleanId)) {
+    return { ok: false, duplicate: true, reason: `ID \`${cleanId}\` is already in the AntiNuke whitelist.` };
+  }
+  const bucket = normalizedType === 'bot' ? cfg.whitelist.bots : cfg.whitelist.users;
+  bucket.push(cleanId);
   saveAntiNukeConfig(guildId, cfg);
-  return { ok: true, count: bucket.length, config: cfg };
+  return { ok: true, count: bucket.length, type: normalizedType, config: cfg };
 }
 
 function removeAntiNukeWhitelist(guildId, targetId, type = 'user') {
-  if (!guildId || !targetId) return { ok: false, reason: 'Invalid guild or target ID' };
+  if (!guildId || !targetId || typeof targetId !== 'string' || !targetId.trim()) {
+    return { ok: false, reason: 'Invalid guild or target ID' };
+  }
+  const cleanId = targetId.trim();
   const cfg = getAntiNukeConfig(guildId);
   const key = type === 'bot' ? 'bots' : 'users';
   const before = cfg.whitelist[key].length;
-  cfg.whitelist[key] = cfg.whitelist[key].filter(id => id !== targetId);
+  cfg.whitelist[key] = cfg.whitelist[key].filter(id => id !== cleanId);
   if (cfg.whitelist[key].length === before) {
-    return { ok: false, notFound: true, reason: `ID \`${targetId}\` was not found in the AntiNuke ${type} whitelist.` };
+    return { ok: false, notFound: true, reason: `ID \`${cleanId}\` was not found in the AntiNuke ${type} whitelist.` };
   }
   saveAntiNukeConfig(guildId, cfg);
   return { ok: true, count: cfg.whitelist[key].length, config: cfg };
@@ -52,6 +65,7 @@ function listAntiNukeWhitelist(guildId) {
 }
 
 module.exports = {
+  isValidSnowflake,
   isAntiNukeWhitelisted,
   addAntiNukeWhitelist,
   removeAntiNukeWhitelist,

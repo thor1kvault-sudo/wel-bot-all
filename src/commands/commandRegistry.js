@@ -129,15 +129,7 @@ function buildApplicationCommands() {
       .addSubcommand(s => s.setName('enable').setDescription('Open interactive Black Chrome AntiNuke Enable Panel'))
       .addSubcommand(s => s.setName('disable').setDescription('Open interactive AntiNuke Disable Panel'))
       .addSubcommand(s => s.setName('status').setDescription('View AntiNuke protection status, modules and recent incidents'))
-      .addSubcommand(s => s.setName('whitelist').setDescription('Manage trusted users and bots exempt from AntiNuke')
-        .addStringOption(o => o.setName('action').setDescription('Whitelist action').setRequired(false).addChoices(
-          { name: 'View Whitelist Panel', value: 'list' },
-          { name: 'Add User', value: 'add_user' },
-          { name: 'Add Bot', value: 'add_bot' },
-          { name: 'Remove User', value: 'remove_user' },
-          { name: 'Remove Bot', value: 'remove_bot' }
-        ))
-        .addUserOption(o => o.setName('target').setDescription('Target user or bot').setRequired(false))),
+      .addSubcommand(s => s.setName('whitelist').setDescription('Open interactive Black Chrome AntiNuke Whitelist panel')),
 
     // ── AUTOMOD (BLACK CHROME 19-MODULE SUITE) ──
     new SlashCommandBuilder()
@@ -156,37 +148,7 @@ function buildApplicationCommands() {
           { name: 'Remove Bot', value: 'remove_bot' }
         ))
         .addUserOption(o => o.setName('target').setDescription('Target user or bot').setRequired(false)))
-      .addSubcommand(s => s.setName('punishment').setDescription('Configure AutoMod punishment and timeout duration per module')
-        .addStringOption(o => o.setName('module').setDescription('AutoMod module key').setRequired(false).addChoices(
-          { name: 'Anti Spam', value: 'antiSpam' },
-          { name: 'Anti Caps', value: 'antiCaps' },
-          { name: 'Anti Link', value: 'antiLink' },
-          { name: 'Anti Invites', value: 'antiInvites' },
-          { name: 'Anti Mass Mention', value: 'antiMassMention' },
-          { name: 'Anti Server Mention', value: 'antiServerMention' },
-          { name: 'Anti Emoji Spam', value: 'antiEmojiSpam' },
-          { name: 'Anti NSFW Link', value: 'antiNsfwLink' },
-          { name: 'Anti Duplicate Message', value: 'antiDuplicateMessage' },
-          { name: 'Anti URL Shortener', value: 'antiUrlShortener' },
-          { name: 'Anti Fake Nitro Links', value: 'antiFakeNitroLinks' },
-          { name: 'Anti Obfuscated Links', value: 'antiObfuscatedLinks' },
-          { name: 'Anti Executable Attachments', value: 'antiExecutableAttachments' },
-          { name: 'Anti Attachment Flood', value: 'antiAttachmentFlood' },
-          { name: 'Anti Credential Phishing', value: 'antiCredentialPhishing' },
-          { name: 'Anti Scam Giveaways', value: 'antiScamGiveaways' },
-          { name: 'Anti Repeated Lines', value: 'antiRepeatedLines' },
-          { name: 'Anti Cross-Channel Spam', value: 'antiCrossChannelSpam' },
-          { name: 'Anti Image Scam', value: 'antiImageScam' }
-        ))
-        .addStringOption(o => o.setName('action').setDescription('Punishment action').setRequired(false).addChoices(
-          { name: 'Warning', value: 'warn' },
-          { name: 'Delete Message', value: 'delete' },
-          { name: 'Timeout', value: 'timeout' },
-          { name: 'Kick', value: 'kick' },
-          { name: 'Ban', value: 'ban' },
-          { name: 'Timeout + Delete Message', value: 'timeout_delete' }
-        ))
-        .addIntegerOption(o => o.setName('timeout_seconds').setDescription('Timeout duration in seconds (10 - 2419200)').setRequired(false).setMinValue(10).setMaxValue(2419200)))
+      .addSubcommand(s => s.setName('punishment').setDescription('Open interactive Black Chrome AutoMod Punishment panel'))
       .addSubcommandGroup(g => g.setName('ignore').setDescription('Ignore channels or roles from AutoMod')
         .addSubcommand(s => s.setName('channel').setDescription('Ignore a channel from AutoMod')
           .addChannelOption(o => o.setName('target').setDescription('Channel to ignore').setRequired(true)))
